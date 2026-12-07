@@ -422,7 +422,7 @@ with tab1:
             })
             st.success("Profile saved! Now move to **Tab 2: This Week's Workouts**.")
 
-    st.markdown("### Save or Load Profile File")
+        st.markdown("### Save or Load Profile File")
     p_col1, p_col2 = st.columns(2)
     with p_col1:
         st.download_button(
@@ -432,19 +432,25 @@ with tab1:
             mime="application/json"
         )
     with p_col2:
-        uploaded_prof = st.file_uploader("Upload Saved Profile (.json)", type=["json"])
+        uploaded_prof = st.file_uploader("Upload Saved Profile (.json)", type=["json"], key="prof_uploader")
         if uploaded_prof is not None:
-            try:
-                loaded = json.load(uploaded_prof)
-                st.session_state.profile.update(loaded)
-                st.success("Saved profile loaded! Refreshing values...")
-            except Exception:
-                st.error("Invalid profile file.")
+            file_sig = f"{uploaded_prof.name}_{uploaded_prof.size}"
+            if st.session_state.get("last_loaded_prof") != file_sig:
+                try:
+                    loaded = json.load(uploaded_prof)
+                    st.session_state.profile.update(loaded)
+                    st.session_state["last_loaded_prof"] = file_sig
+                    st.rerun()
+                except Exception:
+                    st.error("Invalid profile file.")
+            else:
+                st.success(f"Loaded profile for **{st.session_state.profile['name']}**!")
+
 
 with tab2:
     st.subheader("Step 2: Enter This Week's Practices, Lifts & Games")
     st.write("Adjust your training load and workout times week to week—fuel timing adapts automatically.")
-    sc_col1, sc_col2, sc_col3 = st.columns(3)
+        sc_col1, sc_col2, sc_col3 = st.columns(3)
     with sc_col1:
         st.download_button(
             "Save This Schedule (.json)",
@@ -455,18 +461,28 @@ with tab2:
     with sc_col2:
         uploaded_sched = st.file_uploader("Load Saved Schedule (.json)", type=["json"], key="load_sched")
         if uploaded_sched is not None:
-            try:
-                loaded_s = json.load(uploaded_sched)
-                st.session_state.schedule.update(loaded_s)
+            sched_sig = f"{uploaded_sched.name}_{uploaded_sched.size}"
+            if st.session_state.get("last_loaded_sched") != sched_sig:
+                try:
+                    loaded_s = json.load(uploaded_sched)
+                    st.session_state.schedule = loaded_s
+                    st.session_state["last_loaded_sched"] = sched_sig
+                    for k in list(st.session_state.keys()):
+                        if any(k.startswith(f"{d}_") for d in DAYS_OF_WEEK):
+                            del st.session_state[k]
+                    st.rerun()
+                except Exception:
+                    st.error("Invalid schedule file.")
+            else:
                 st.success("Saved workout schedule loaded!")
-                st.rerun()
-            except Exception:
-                st.error("Invalid schedule file.")
     with sc_col3:
         if st.button("Reset to Default Training Week"):
             st.session_state.schedule = {
                 day: [dict(s) for s in sessions] for day, sessions in DEFAULT_SCHEDULE.items()
             }
+            for k in list(st.session_state.keys()):
+                if any(k.startswith(f"{d}_") for d in DAYS_OF_WEEK):
+                    del st.session_state[k]
             st.rerun()
     st.markdown("---")
 
