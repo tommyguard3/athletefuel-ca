@@ -450,7 +450,7 @@ with tab1:
 with tab2:
     st.subheader("Step 2: Enter This Week's Practices, Lifts & Games")
     st.write("Adjust your training load and workout times week to week—fuel timing adapts automatically.")
-        sc_col1, sc_col2, sc_col3 = st.columns(3)
+    sc_col1, sc_col2, sc_col3 = st.columns(3)
     with sc_col1:
         st.download_button(
             "Save This Schedule (.json)",
