@@ -565,7 +565,7 @@ with tab3:
         raw_favorites = st.session_state.profile["favorites"]
         pref_comp = st.session_state.profile["complexity"]
 
-               treat_keywords = ["chocolate", "candy", "candies", "gummies", "gummy", "cookie", "cookies", "ice cream", "chips", "brownie", "donut", "soda", "pop"]
+        treat_keywords = ["chocolate", "candy", "candies", "gummies", "gummy", "cookie", "cookies", "ice cream", "chips", "brownie", "donut", "soda", "pop"]
         user_treats = [f for f in raw_favorites if any(tk in f for tk in treat_keywords)]
         meal_favorites = [f for f in raw_favorites if f not in user_treats]
 
