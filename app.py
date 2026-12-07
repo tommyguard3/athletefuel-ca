@@ -11,7 +11,6 @@ st.set_page_config(
     layout="wide"
 )
 
-# --- DEFAULT ATHLETE PROFILE ---
 DEFAULT_PROFILE = {
     "name": "Athlete",
     "age": 16,
@@ -19,7 +18,6 @@ DEFAULT_PROFILE = {
     "weight_lbs": 160.0,
     "height_cm": 178.0,
     "primary_sport": "Competitive Swimming",
-    "secondary_sport": "Baseball",
     "goal": "Maintain & Fuel Growth",
     "allergies": [],
     "dislikes": ["mushrooms", "olives"],
@@ -45,7 +43,6 @@ DEFAULT_SCHEDULE = {
     "Sunday": [{"sport": "Rest / Active Recovery", "minutes": 0, "intensity": "Rest"}]
 }
 
-# --- SESSION STATE INITIALIZATION ---
 if "profile" not in st.session_state:
     st.session_state.profile = DEFAULT_PROFILE.copy()
 if "schedule" not in st.session_state:
@@ -58,25 +55,20 @@ if "weekly_plan" not in st.session_state:
     st.session_state.weekly_plan = None
 
 
-# --- NUTRITION MATH ENGINE ---
 def calculate_daily_targets(profile, day_sessions):
-    """Calculates age/sex-adjusted BMR, youth growth allowance, and workout energy needs."""
     weight_kg = float(profile.get("weight_lbs", 150.0)) * 0.453592
     height_cm = float(profile.get("height_cm", 170.0))
     age = int(profile.get("age", 16))
     sex = profile.get("sex", "Male")
 
-    # Mifflin-St Jeor base BMR
     if sex == "Male":
         bmr = (10.0 * weight_kg) + (6.25 * height_cm) - (5.0 * age) + 5.0
     else:
         bmr = (10.0 * weight_kg) + (6.25 * height_cm) - (5.0 * age) - 161.0
 
-    # Non-exercise baseline + youth growth buffer (ages <= 18)
     growth_multiplier = 1.42 if age <= 18 else 1.32
     base_calories = bmr * growth_multiplier
 
-    # Sport-specific calorie burn per minute per kg
     burn_rates = {
         "Swimming": 0.145,
         "Baseball": 0.085,
@@ -104,54 +96,35 @@ def calculate_daily_targets(profile, day_sessions):
         intensity = sess.get("intensity", "Moderate Practice")
         if mins > 0 and sport != "Rest / Active Recovery":
             total_minutes += mins
-            rate = burn_rates.get(sport, 0.10)
-            mult = intensity_mult.get(intensity, 1.0)
-            workout_cals += rate * weight_kg * mins * mult
+            workout_cals += burn_rates.get(sport, 0.10) * weight_kg * mins * intensity_mult.get(intensity, 1.0)
             if intensity == "Competition / Tournament":
                 is_comp_day = True
 
     goal = profile.get("goal", "Maintain & Fuel Growth")
-    goal_adj = 0.0
-    if goal == "Lean Muscle / Weight Gain":
-        goal_adj = 300.0
-    elif goal == "Gentle Leaning (Adults Only)" and age >= 18:
-        goal_adj = -250.0
-
+    goal_adj = 300.0 if goal == "Lean Muscle / Weight Gain" else (-250.0 if goal == "Gentle Leaning (Adults Only)" and age >= 18 else 0.0)
     target_cals = round(base_calories + workout_cals + goal_adj)
 
-    # Dynamic Macronutrient Periodization
     protein_g = round(weight_kg * (1.8 if total_minutes >= 60 else 1.6))
-
-    if is_comp_day or total_minutes >= 110:
-        carb_factor = 6.5
-    elif total_minutes >= 60:
-        carb_factor = 5.2
-    elif total_minutes > 0:
-        carb_factor = 4.2
-    else:
-        carb_factor = 3.2
-
+    carb_factor = 6.5 if (is_comp_day or total_minutes >= 110) else (5.2 if total_minutes >= 60 else (4.2 if total_minutes > 0 else 3.2))
     carbs_g = round(weight_kg * carb_factor)
     remaining_cals = max(target_cals - (protein_g * 4) - (carbs_g * 4), target_cals * 0.20)
     fat_g = round(remaining_cals / 9.0)
 
-    # Generate Sports Nutritionist Daily Rationale
     reasons = []
     if age <= 18:
         reasons.append("Includes an adolescent growth & bone-development energy buffer.")
     if is_comp_day:
-        reasons.append("Competition Day: Elevated carbohydrates to maximize glycogen stores and prevent late-game/late-meet fatigue.")
+        reasons.append("Competition Day: Elevated carbs to maximize glycogen and prevent late-game/meet fatigue.")
     elif total_minutes >= 90:
-        reasons.append("High-Volume Training: Boosted carbs for endurance recovery and ~1.8g/kg protein for muscle repair.")
+        reasons.append("High-Volume Training: Boosted carbs for endurance recovery and ~1.8g/kg protein.")
     elif total_minutes == 0:
         reasons.append("Recovery Day: Trimmed starchy carbs while keeping protein high to rebuild tissue.")
     else:
-        reasons.append("Moderate Training: Balanced fuel for steady blood sugar, focus, and recovery.")
-
+        reasons.append("Moderate Training: Balanced fuel for steady blood sugar and recovery.")
     if has_double_header:
         reasons.append("Double-Session Alert: Added an extra recovery snack to bridge back-to-back workouts.")
     if sex == "Female":
-        reasons.append("Prioritizes iron- and calcium-rich whole foods to support female athlete endurance and bone health.")
+        reasons.append("Prioritizes iron- and calcium-rich foods for female athlete endurance and bone health.")
 
     return {
         "calories": target_cals,
@@ -166,14 +139,11 @@ def calculate_daily_targets(profile, day_sessions):
 
 
 def format_amount(grams, item_name, unit_system):
-    """Converts gram amounts into user-friendly kitchen units when requested."""
     grams = round(grams)
     if unit_system == "Metric (g / mL)":
         liquids = ["milk", "beverage", "sauce", "dressing", "oil", "syrup", "honey"]
         unit = "mL" if any(liq in item_name.lower() for liq in liquids) else "g"
         return f"{grams} {unit}"
-
-    # Kitchen / Imperial approximate conversions
     oz = grams / 28.35
     if any(k in item_name.lower() for k in ["milk", "beverage", "oats", "rice", "pasta", "yogurt", "berries", "beans"]):
         cups = grams / 240.0 if "milk" in item_name.lower() or "beverage" in item_name.lower() else grams / 160.0
@@ -182,7 +152,181 @@ def format_amount(grams, item_name, unit_system):
         tbsp = max(0.5, round((grams / 15.0) * 2) / 2)
         return f"{tbsp:g} tbsp"
     return f"{oz:.1f} oz"
-# --- UI HEADER & TABS ---
+@st.cache_data(ttl=3600, show_spinner=False)
+def fetch_online_recipes(search_terms):
+    fetched = []
+    seen_names = set()
+    queries = list(dict.fromkeys([t.strip().lower() for t in search_terms if t.strip()] + ["chicken", "beef", "salmon", "pasta", "egg", "rice", "turkey"]))
+
+    for q in queries[:6]:
+        try:
+            url = f"https://themealdb.com{q}"
+            res = requests.get(url, timeout=6).json()
+            meals = res.get("meals") or []
+            for m in meals[:6]:
+                name = m.get("strMeal", "").strip()
+                if not name or name in seen_names:
+                    continue
+                seen_names.add(name)
+
+                ingredients = []
+                for i in range(1, 21):
+                    ing_name = (m.get(f"strIngredient{i}") or "").strip()
+                    ing_meas = (m.get(f"strMeasure{i}") or "").strip()
+                    if ing_name:
+                        label = f"{ing_name} ({ing_meas})" if ing_meas else ing_name
+                        ingredients.append({"item": label, "grams": 85, "aisle": "Online Recipe Ingredients"})
+
+                if not ingredients:
+                    continue
+
+                cat = (m.get("strCategory") or "").lower()
+                meal_type = "Breakfast" if "breakfast" in cat else ("Lunch" if cat in ["pasta", "vegetarian", "seafood", "starter"] else "Dinner")
+
+                fetched.append({
+                    "name": f"{name} [Web]",
+                    "meal_type": meal_type,
+                    "complexity": "Full Cooking",
+                    "prep_mins": 30,
+                    "allergens": [],
+                    "tags": ["internet-recipe"],
+                    "calories": 650,
+                    "protein": 42,
+                    "carbs": 74,
+                    "fat": 19,
+                    "ingredients": ingredients[:8],
+                    "instructions": (m.get("strInstructions") or "Follow standard preparation.")[:420] + "..."
+                })
+        except Exception:
+            continue
+    return fetched
+
+
+def generate_dynamic_athlete_combos():
+    combos = []
+    proteins = [
+        ("Grilled Chicken Breast", 160, 46, 0, 5, [], "Meat & Seafood"),
+        ("Lean Ground Turkey", 150, 38, 0, 11, [], "Meat & Seafood"),
+        ("Pan-Seared Steak Strips", 150, 42, 0, 14, [], "Meat & Seafood"),
+        ("Baked Cod Fillet", 170, 39, 0, 2, ["Fish"], "Meat & Seafood"),
+        ("Shredded Rotisserie Chicken", 150, 43, 0, 8, [], "Meat & Seafood"),
+        ("Crispy Tofu Cubes", 180, 24, 6, 12, ["Soy"], "Produce"),
+        ("Canned Tuna & White Beans", 160, 38, 22, 3, ["Fish"], "Canned & Dry Goods"),
+    ]
+    carbs = [
+        ("Jasmine Rice", 90, 6, 72, 1, [], "Grains & Pasta"),
+        ("Quinoa", 90, 12, 58, 5, [], "Grains & Pasta"),
+        ("Whole Wheat Penne", 95, 12, 68, 2, ["Gluten"], "Grains & Pasta"),
+        ("Roasted Baby Potatoes", 260, 5, 52, 0, [], "Produce"),
+        ("Sweet Potato Cubes", 260, 4, 54, 0, [], "Produce"),
+        ("Whole Grain Wrap Tortilla", 80, 7, 46, 4, ["Gluten"], "Bakery"),
+    ]
+    veggies_sauces = [
+        ("Steamed Broccoli & Teriyaki Glaze", 140, 4, 16, 4, ["Soy"], "Produce"),
+        ("Roasted Zucchini & Olive Oil", 140, 2, 8, 10, [], "Produce"),
+        ("Bell Peppers, Corn & Salsa", 150, 3, 22, 1, [], "Produce"),
+        ("Spinach, Cucumber & Greek Tzatziki", 140, 5, 10, 7, ["Dairy"], "Produce"),
+        ("Green Beans & Garlic Butter", 130, 3, 10, 9, ["Dairy"], "Produce"),
+    ]
+
+    for p_name, p_g, p_p, p_c, p_f, p_all, p_aisle in proteins:
+        for c_name, c_g, c_p, c_c, c_f, c_all, c_aisle in carbs:
+            v_name, v_g, v_p, v_c, v_f, v_all, v_aisle = random.choice(veggies_sauces)
+            tot_p, tot_c, tot_f = p_p + c_p + v_p, p_c + c_c + v_c, p_f + c_f + v_f
+            m_type = "Lunch" if "Wrap" in c_name or "Tuna" in p_name or "Rotisserie" in p_name else "Dinner"
+            combos.append({
+                "name": f"{p_name} with {c_name} & {v_name}",
+                "meal_type": m_type,
+                "complexity": "Quick (<20 min)" if "Wrap" in c_name or "Rotisserie" in p_name else "Batch Prep",
+                "prep_mins": 18,
+                "allergens": list(set(p_all + c_all + v_all)),
+                "tags": ["dynamic-builder"],
+                "calories": (tot_p * 4) + (tot_c * 4) + (tot_f * 9),
+                "protein": tot_p,
+                "carbs": tot_c,
+                "fat": tot_f,
+                "ingredients": [
+                    {"item": p_name, "grams": p_g, "aisle": p_aisle},
+                    {"item": c_name, "grams": c_g, "aisle": c_aisle},
+                    {"item": v_name, "grams": v_g, "aisle": v_aisle},
+                ],
+                "instructions": f"Prepare {c_name}, cook or warm {p_name}, and serve together with {v_name}."
+            })
+
+    snack_bases = [
+        ("Greek Yogurt Bowl", 175, 18, 8, 3, ["Dairy"], "Dairy & Eggs"),
+        ("Cottage Cheese Cup", 175, 21, 7, 4, ["Dairy"], "Dairy & Eggs"),
+        ("Chocolate Milk Shake", 350, 14, 42, 4, ["Dairy"], "Dairy & Eggs"),
+        ("Sliced Turkey Roll-Ups", 90, 20, 2, 3, [], "Meat & Seafood"),
+        ("Hard-Boiled Eggs (2)", 100, 13, 1, 10, ["Eggs"], "Dairy & Eggs"),
+        ("Protein Smoothie", 300, 26, 28, 4, ["Dairy"], "Dairy & Eggs"),
+    ]
+    snack_carbs = [
+        ("Banana", 120, 1, 27, 0, [], "Produce"),
+        ("Apple & Honey", 180, 0, 32, 0, [], "Produce"),
+        ("Blueberries & Granola", 90, 3, 34, 4, ["Gluten"], "Grains & Pasta"),
+        ("Salted Pretzels", 40, 3, 32, 1, ["Gluten"], "Snacks"),
+        ("Rice Cakes & Jam", 45, 2, 36, 1, [], "Snacks"),
+        ("Whole Grain Crackers", 35, 3, 24, 4, ["Gluten"], "Snacks"),
+    ]
+    for b_name, b_g, b_p, b_c, b_f, b_all, b_aisle in snack_bases:
+        for sc_name, sc_g, sc_p, sc_c, sc_f, sc_all, sc_aisle in snack_carbs:
+            tot_p, tot_c, tot_f = b_p + sc_p, b_c + sc_c, b_f + sc_f
+            combos.append({
+                "name": f"{b_name} + {sc_name}",
+                "meal_type": "Snack",
+                "complexity": "Quick (<20 min)",
+                "prep_mins": 3,
+                "allergens": list(set(b_all + sc_all)),
+                "tags": ["dynamic-snack"],
+                "calories": (tot_p * 4) + (tot_c * 4) + (tot_f * 9),
+                "protein": tot_p,
+                "carbs": tot_c,
+                "fat": tot_f,
+                "ingredients": [
+                    {"item": b_name, "grams": b_g, "aisle": b_aisle},
+                    {"item": sc_name, "grams": sc_g, "aisle": sc_aisle},
+                ],
+                "instructions": f"Pair {b_name} with {sc_name} for balanced post-practice or between-meal fuel."
+            })
+
+    bfast_bases = [
+        ("Scrambled Eggs (3) & Turkey Bacon", 180, 24, 2, 16, ["Eggs"], "Dairy & Eggs"),
+        ("Warm Rolled Oats in 2% Milk", 280, 14, 54, 6, ["Dairy"], "Grains & Pasta"),
+        ("Whey Protein & Milk Smoothie", 320, 28, 16, 4, ["Dairy"], "Dairy & Eggs"),
+        ("Greek Yogurt & Chia Bowl", 220, 22, 14, 5, ["Dairy"], "Dairy & Eggs"),
+        ("Whole Grain Waffles (2)", 140, 8, 52, 8, ["Gluten", "Eggs", "Dairy"], "Frozen"),
+        ("Cottage Cheese & Egg Scramble", 200, 26, 5, 11, ["Dairy", "Eggs"], "Dairy & Eggs"),
+    ]
+    bfast_sides = [
+        ("Sliced Banana & Honey", 135, 1, 38, 0, [], "Produce"),
+        ("Wild Blueberries & Maple Syrup", 100, 1, 28, 0, [], "Frozen"),
+        ("Whole Wheat Toast & Peanut Butter", 105, 10, 36, 12, ["Gluten", "Peanuts"], "Bakery"),
+        ("Diced Strawberries & Granola", 125, 3, 36, 3, ["Gluten"], "Produce"),
+        ("Apple Slices & Cinnamon", 160, 0, 24, 0, [], "Produce"),
+        ("Hashbrown Potatoes", 150, 3, 32, 7, [], "Frozen"),
+    ]
+    for bb_name, bb_g, bb_p, bb_c, bb_f, bb_all, bb_aisle in bfast_bases:
+        for bs_name, bs_g, bs_p, bs_c, bs_f, bs_all, bs_aisle in bfast_sides:
+            tot_p, tot_c, tot_f = bb_p + bs_p, bb_c + bs_c, bb_f + bs_f
+            combos.append({
+                "name": f"{bb_name} with {bs_name}",
+                "meal_type": "Breakfast",
+                "complexity": "Quick (<20 min)",
+                "prep_mins": 10,
+                "allergens": list(set(bb_all + bs_all)),
+                "tags": ["dynamic-breakfast"],
+                "calories": (tot_p * 4) + (tot_c * 4) + (tot_f * 9),
+                "protein": tot_p,
+                "carbs": tot_c,
+                "fat": tot_f,
+                "ingredients": [
+                    {"item": bb_name, "grams": bb_g, "aisle": bb_aisle},
+                    {"item": bs_name, "grams": bs_g, "aisle": bs_aisle},
+                ],
+                "instructions": f"Prepare {bb_name} and serve with {bs_name} for balanced morning energy."
+            })
+    return combos
 st.title("🏊⚾ AthleteFuel CA")
 st.caption("Personalized Multi-Sport Meal Planner & Grocery Generator (Canadian Nutrient File Aligned)")
 
@@ -193,9 +337,6 @@ tab1, tab2, tab3, tab4 = st.tabs([
     "4. Discover New Recipes & Snacks"
 ])
 
-# ==========================================
-# TAB 1: ATHLETE PROFILE & PREFERENCES
-# ==========================================
 with tab1:
     st.subheader("Step 1: Athlete Profile & Food Preferences")
     st.write("Update these details anytime as your body grows or your food preferences change.")
@@ -282,9 +423,6 @@ with tab1:
             except Exception:
                 st.error("Invalid profile file.")
 
-# ==========================================
-# TAB 2: THIS WEEK'S WORKOUTS
-# ==========================================
 with tab2:
     st.subheader("Step 2: Enter This Week's Practices, Lifts & Games")
     st.write("Adjust your training load week to week—especially for swim meets or baseball tournament weekends.")
@@ -317,29 +455,59 @@ with tab2:
                     st.rerun()
 
     st.info("All set? Head to **Tab 3: Weekly Meal Plan & Groceries** to build your personalized plan!")
-# ==========================================
-# TAB 3: WEEKLY MEAL PLAN & GROCERIES
-# ==========================================
+def get_filtered_recipe_pool(use_web):
+    web_recipes = fetch_online_recipes(st.session_state.profile["favorites"]) if use_web else []
+    dynamic_recipes = generate_dynamic_athlete_combos()
+    all_recipes = STARTER_RECIPES + st.session_state.custom_recipes + web_recipes + dynamic_recipes
+
+    allergies = set(st.session_state.profile["allergies"])
+    safe = []
+    for r in all_recipes:
+        if any(a in allergies for a in r.get("allergens", [])):
+            continue
+        ing_blob = " ".join([i["item"].lower() for i in r["ingredients"]]) + " " + r["name"].lower()
+        if any(a.lower() in ing_blob for a in allergies):
+            continue
+        safe.append(r)
+    return safe
+
+
+def scale_single_meal(recipe, target_calories):
+    factor = max(0.55, min(2.0, target_calories / max(recipe["calories"], 1)))
+    return {
+        "name": recipe["name"],
+        "meal_type": recipe["meal_type"],
+        "calories": round(recipe["calories"] * factor),
+        "protein": round(recipe["protein"] * factor),
+        "carbs": round(recipe["carbs"] * factor),
+        "fat": round(recipe["fat"] * factor),
+        "instructions": recipe["instructions"],
+        "ingredients": [
+            {"item": ing["item"], "grams": ing["grams"] * factor, "aisle": ing.get("aisle", "Other")}
+            for ing in recipe["ingredients"]
+        ]
+    }
+
+
 with tab3:
     st.subheader(f"Step 3: Weekly Fuel Plan for {st.session_state.profile['name']}")
+    use_web_recipes = st.checkbox("Pull live recipes from the internet based on favorite foods", value=True)
 
     if st.button("Generate / Refresh Weekly Meal Plan", type="primary"):
-        all_recipes = STARTER_RECIPES + st.session_state.custom_recipes
-        allergies = set(st.session_state.profile["allergies"])
+        with st.spinner("Fetching online recipes and building your custom athlete menu..."):
+            safe_recipes = get_filtered_recipe_pool(use_web_recipes)
+
         dislikes = st.session_state.profile["dislikes"]
         favorites = st.session_state.profile["favorites"]
         pref_comp = st.session_state.profile["complexity"]
 
-        # Filter out strict allergies
-        safe_recipes = [
-            r for r in all_recipes
-            if not any(a in allergies for a in r.get("allergens", []))
-        ]
-
         if not safe_recipes:
-            st.error("No recipes matched after allergy filters. Try adding custom recipes in Tab 4 or adjusting restrictions.")
+            st.error("No recipes matched after allergy filters. Try adjusting restrictions.")
         else:
+            st.session_state.recipe_pool = safe_recipes
             plan = {}
+            used_this_week = set()
+
             for day in DAYS_OF_WEEK:
                 targets = calculate_daily_targets(st.session_state.profile, st.session_state.schedule[day])
                 meal_slots = ["Breakfast", "Lunch", "Dinner", "Snack"]
@@ -356,41 +524,31 @@ with tab3:
                         if comp_matches:
                             candidates = comp_matches
 
-                    # Weight recipes by favorites (+) and dislikes (-)
+                    fresh = [r for r in candidates if r["name"] not in used_this_week]
+                    if fresh:
+                        candidates = fresh
+
                     weights = []
                     for r in candidates:
                         ing_text = " ".join([i["item"].lower() for i in r["ingredients"]]) + " " + r["name"].lower()
                         score = 10.0
+                        if "[Web]" in r["name"]:
+                            score += 4.0
                         if any(fav in ing_text for fav in favorites):
-                            score += 12.0
+                            score += 6.0
                         if any(dis in ing_text for dis in dislikes):
                             score = max(1.0, score - 8.0)
                         weights.append(score)
 
                     chosen = random.choices(candidates, weights=weights, k=1)[0]
                     day_meals.append(chosen)
+                    used_this_week.add(chosen["name"])
                     base_cals_sum += chosen["calories"]
 
                 scale_factor = max(0.65, min(1.85, targets["calories"] / max(base_cals_sum, 1)))
-                scaled_meals = []
-                for m in day_meals:
-                    scaled_meals.append({
-                        "name": m["name"],
-                        "meal_type": m["meal_type"],
-                        "calories": round(m["calories"] * scale_factor),
-                        "protein": round(m["protein"] * scale_factor),
-                        "carbs": round(m["carbs"] * scale_factor),
-                        "fat": round(m["fat"] * scale_factor),
-                        "instructions": m["instructions"],
-                        "ingredients": [
-                            {"item": ing["item"], "grams": ing["grams"] * scale_factor, "aisle": ing.get("aisle", "Other")}
-                            for ing in m["ingredients"]
-                        ]
-                    })
-
+                scaled_meals = [scale_single_meal(m, m["calories"] * scale_factor) for m in day_meals]
                 plan[day] = {"targets": targets, "meals": scaled_meals}
             st.session_state.weekly_plan = plan
-
     if st.session_state.weekly_plan:
         grocery_totals = {}
         units = st.session_state.profile["units"]
@@ -400,11 +558,23 @@ with tab3:
             t = day_data["targets"]
             with st.expander(f"{day} — Target: {t['calories']} kcal | P: {t['protein']}g • C: {t['carbs']}g • F: {t['fat']}g", expanded=(day == "Monday")):
                 st.info(f"**Why This Works:** {t['rationale']}")
-                for m in day_data["meals"]:
-                    st.markdown(f"**{m['meal_type']}: {m['name']}** ({m['calories']} kcal | {m['protein']}g P, {m['carbs']}g C, {m['fat']}g F)")
-                    ing_list = [f"{format_amount(i['grams'], i['item'], units)} {i['item']}" for i in m["ingredients"]]
-                    st.write("• **Ingredients:** " + ", ".join(ing_list))
-                    st.caption(f"Prep: {m['instructions']}")
+                for m_idx, m in enumerate(day_data["meals"]):
+                    col_meal, col_swap = st.columns([5, 1])
+                    with col_meal:
+                        st.markdown(f"**{m['meal_type']}: {m['name']}** ({m['calories']} kcal | {m['protein']}g P, {m['carbs']}g C, {m['fat']}g F)")
+                        ing_list = [f"{format_amount(i['grams'], i['item'], units)} {i['item']}" for i in m["ingredients"]]
+                        st.write("• **Ingredients:** " + ", ".join(ing_list))
+                        st.caption(f"Prep: {m['instructions']}")
+                    with col_swap:
+                        if st.button("Swap", key=f"swap_{day}_{m_idx}"):
+                            pool = st.session_state.get("recipe_pool") or get_filtered_recipe_pool(use_web_recipes)
+                            used_names = {meal["name"] for d in st.session_state.weekly_plan.values() for meal in d["meals"]}
+                            slot_cands = [r for r in pool if r["meal_type"] == m["meal_type"] and r["name"] not in used_names]
+                            if not slot_cands:
+                                slot_cands = [r for r in pool if r["meal_type"] == m["meal_type"] and r["name"] != m["name"]] or pool
+                            replacement = random.choice(slot_cands)
+                            st.session_state.weekly_plan[day]["meals"][m_idx] = scale_single_meal(replacement, m["calories"])
+                            st.rerun()
 
                     for ing in m["ingredients"]:
                         key = (ing["aisle"], ing["item"])
@@ -423,9 +593,6 @@ with tab3:
     else:
         st.warning("Click **Generate / Refresh Weekly Meal Plan** above after setting your profile and workouts.")
 
-# ==========================================
-# TAB 4: DISCOVER NEW RECIPES & SNACKS
-# ==========================================
 with tab4:
     st.subheader("Search Online Recipes & Canadian Packaged Snacks")
     search_mode = st.radio("Search Source", ["Online Meal Ideas (TheMealDB)", "Canadian Packaged Snacks (Open Food Facts)"], horizontal=True)
@@ -492,4 +659,3 @@ with tab4:
                             st.success(f"Added {p_name} to your Snack pool!")
             except Exception:
                 st.error("Could not connect to Open Food Facts right now. Please try again.")
-
