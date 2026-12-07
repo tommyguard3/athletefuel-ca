@@ -590,8 +590,8 @@ with tab3:
                     if fresh:
                         candidates = fresh
 
-                 weights = []
-                 for r in candidates:
+                    weights = []
+                    for r in candidates:
                         ing_text = " ".join([i["item"].lower() for i in r["ingredients"]]) + " " + r["name"].lower()
                         score = 10.0
                         # Heavily prioritize real online recipes with full instructions when web recipes are enabled
@@ -607,6 +607,7 @@ with tab3:
                         elif r_words & yesterday_keywords:
                             score *= 0.15
                         weights.append(score)
+
 
 
                     chosen = random.choices(candidates, weights=weights, k=1)[0]
