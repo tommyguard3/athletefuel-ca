@@ -165,14 +165,16 @@ def format_amount(grams, item_name, unit_system):
 def fetch_online_recipes(search_terms):
     fetched = []
     seen_names = set()
-    queries = list(dict.fromkeys([t.strip().lower() for t in search_terms if t.strip()] + ["chicken", "beef", "salmon", "pasta", "egg", "rice", "turkey"]))
+    base_queries = [t.strip().lower() for t in search_terms if t.strip()]
+    extra_queries = ["beef", "pork", "sausage", "chicken", "pasta", "salmon", "steak", "rice", "egg", "wrap", "stew", "noodles"]
+    queries = list(dict.fromkeys(base_queries + extra_queries))
 
-    for q in queries[:6]:
+    for idx_q, q in enumerate(queries[:12]):
         try:
             url = f"https://themealdb.com{q}"
             res = requests.get(url, timeout=6).json()
             meals = res.get("meals") or []
-            for m in meals[:6]:
+            for m_i, m in enumerate(meals[:12]):
                 name = m.get("strMeal", "").strip()
                 if not name or name in seen_names:
                     continue
@@ -190,10 +192,17 @@ def fetch_online_recipes(search_terms):
                     continue
 
                 cat = (m.get("strCategory") or "").lower()
-                meal_type = "Breakfast" if "breakfast" in cat else ("Lunch" if cat in ["pasta", "vegetarian", "seafood", "starter"] else "Dinner")
+                if "breakfast" in cat:
+                    meal_type = "Breakfast"
+                elif m_i % 2 == 0 or cat in ["pasta", "vegetarian", "seafood", "starter", "side"]:
+                    meal_type = "Lunch"
+                else:
+                    meal_type = "Dinner"
+
+                full_instructions = (m.get("strInstructions") or "Follow standard preparation.").strip()
 
                 fetched.append({
-                    "name": f"{name} [Web]",
+                    "name": f"{name} [Web Recipe]",
                     "meal_type": meal_type,
                     "complexity": "Full Cooking",
                     "prep_mins": 30,
@@ -203,8 +212,8 @@ def fetch_online_recipes(search_terms):
                     "protein": 42,
                     "carbs": 74,
                     "fat": 19,
-                    "ingredients": ingredients[:8],
-                    "instructions": (m.get("strInstructions") or "Follow standard preparation.")[:420] + "..."
+                    "ingredients": ingredients[:10],
+                    "instructions": full_instructions
                 })
         except Exception:
             continue
@@ -581,17 +590,24 @@ with tab3:
                     if fresh:
                         candidates = fresh
 
-                    weights = []
-                    for r in candidates:
+                 weights = []
+                 for r in candidates:
                         ing_text = " ".join([i["item"].lower() for i in r["ingredients"]]) + " " + r["name"].lower()
                         score = 10.0
-                        if "[Web]" in r["name"]:
-                            score += 4.0
+                        # Heavily prioritize real online recipes with full instructions when web recipes are enabled
+                        if "[Web Recipe]" in r["name"]:
+                            score += 85.0
                         if any(fav in ing_text for fav in meal_favorites):
-                            score += 6.0
+                            score += 45.0
                         if any(dis in ing_text for dis in dislikes):
-                            score = max(1.0, score - 8.0)
+                            score = max(1.0, score - 9.0)
+                        r_words = {w for w in r["name"].lower().replace("&", "").split() if len(w) > 3 and w not in ["with", "grilled", "roasted", "baked", "lean", "whole", "grain", "[web", "recipe]"]}
+                        if r_words & today_keywords:
+                            score *= 0.05
+                        elif r_words & yesterday_keywords:
+                            score *= 0.15
                         weights.append(score)
+
 
                     chosen = random.choices(candidates, weights=weights, k=1)[0]
                     chosen_copy = dict(chosen)
