@@ -182,312 +182,314 @@ def format_amount(grams, item_name, unit_system):
         tbsp = max(0.5, round((grams / 15.0) * 2) / 2)
         return f"{tbsp:g} tbsp"
     return f"{oz:.1f} oz"
-# --- MEAL PLAN GENERATOR & API HELPERS ---
-def filter_recipes(recipes, profile, meal_type, is_comp_day=False):
-    """Filters by allergies, cooking complexity, and scores by favorites/dislikes."""
-    allergies = [a.lower().strip() for a in profile.get("allergies", [])]
-    dislikes = [d.lower().strip() for d in profile.get("dislikes", [])]
-    favorites = [f.lower().strip() for f in profile.get("favorites", [])]
-    pref_complexity = profile.get("complexity", "Any")
-
-    candidates = []
-    for r in recipes:
-        if r.get("meal_type") != meal_type:
-            continue
-
-        # Hard exclusion: Allergies / Dietary Restrictions
-        r_allergens = [al.lower() for al in r.get("allergens", [])]
-        r_ingredients_text = " ".join([ing["item"].lower() for ing in r.get("ingredients", [])])
-        if any(a in r_allergens or a in r_ingredients_text for a in allergies):
-            continue
-
-        # Cooking complexity preference
-        if pref_complexity != "Any" and r.get("complexity") != pref_complexity:
-            continue
-
-        # Weight scoring: boost favorites, penalize dislikes
-        score = 10.0
-        if any(fav in r_ingredients_text or fav in r["name"].lower() for fav in favorites):
-            score += 8.0
-        if any(dis in r_ingredients_text or dis in r["name"].lower() for dis in dislikes):
-            score -= 7.0
-        if is_comp_day and "competition" in r.get("sport_tags", []):
-            score += 5.0
-
-        candidates.append((max(score, 1.0), r))
-
-    # Fallback if strict complexity filter returns zero matches
-    if not candidates and pref_complexity != "Any":
-        relaxed_profile = profile.copy()
-        relaxed_profile["complexity"] = "Any"
-        return filter_recipes(recipes, relaxed_profile, meal_type, is_comp_day)
-
-    return candidates
-
-
-def generate_weekly_plan(profile, schedule, all_recipes):
-    """Builds a 7-day meal plan scaled to daily calorie targets + shopping list."""
-    weekly_output = {}
-    shopping_totals = {}
-
-    for day in DAYS_OF_WEEK:
-        sessions = schedule.get(day, [])
-        targets = calculate_daily_targets(profile, sessions)
-        target_cals = targets["calories"]
-
-        # Allocate daily calorie budget across meals
-        if targets["has_double_header"] or targets["total_minutes"] >= 90:
-            splits = {"Breakfast": 0.25, "Lunch": 0.28, "Dinner": 0.30, "Snack": 0.17}
-            num_snacks = 2
-        else:
-            splits = {"Breakfast": 0.26, "Lunch": 0.30, "Dinner": 0.32, "Snack": 0.12}
-            num_snacks = 1
-
-        day_meals = []
-        used_names = set()
-
-        for m_type in ["Breakfast", "Lunch", "Dinner", "Snack"]:
-            count = num_snacks if m_type == "Snack" else 1
-            for _ in range(count):
-                pool = filter_recipes(all_recipes, profile, m_type, targets["is_comp_day"])
-                if not pool:
-                    continue
-                # Avoid repeating the exact same snack twice in one day if alternatives exist
-                filtered_pool = [p for p in pool if p[1]["name"] not in used_names] or pool
-                weights = [p[0] for p in filtered_pool]
-                chosen = random.choices([p[1] for p in filtered_pool], weights=weights, k=1)[0]
-                used_names.add(chosen["name"])
-
-                meal_cal_budget = (target_cals * splits[m_type]) / count
-                base_cals = max(float(chosen.get("base_calories", 500)), 100.0)
-                scale = round(min(max(meal_cal_budget / base_cals, 0.6), 2.2), 2)
-
-                scaled_ingredients = []
-                for ing in chosen.get("ingredients", []):
-                    scaled_g = ing["grams"] * scale
-                    scaled_ingredients.append({
-                        "item": ing["item"],
-                        "grams": scaled_g,
-                        "aisle": ing.get("aisle", "Other")
-                    })
-                    key = (ing["item"], ing.get("aisle", "Other"))
-                    shopping_totals[key] = shopping_totals.get(key, 0.0) + scaled_g
-
-                day_meals.append({
-                    "slot": m_type,
-                    "name": chosen["name"],
-                    "scale": scale,
-                    "calories": round(base_cals * scale),
-                    "protein": round(chosen.get("base_protein", 0) * scale),
-                    "carbs": round(chosen.get("base_carbs", 0) * scale),
-                    "fat": round(chosen.get("base_fat", 0) * scale),
-                    "complexity": chosen.get("complexity", "Quick (<20 min)"),
-                    "ingredients": scaled_ingredients,
-                    "instructions": chosen.get("instructions", "")
-                })
-
-        weekly_output[day] = {"targets": targets, "meals": day_meals}
-
-    return weekly_output, shopping_totals
-
-
-def search_themealdb(ingredient_query):
-    """Fetches fresh recipes from free TheMealDB API by ingredient."""
-    try:
-        url = f"https://themealdb.com{ingredient_query.strip()}"
-        resp = requests.get(url, timeout=6)
-        data = resp.json()
-        meals = data.get("meals") or []
-        detailed = []
-        for m in meals[:6]:
-            d_resp = requests.get(
-                f"https://themealdb.com{m['idMeal']}",
-                timeout=6
-            ).json()
-            if d_resp.get("meals"):
-                detailed.append(d_resp["meals"][0])
-        return detailed
-    except Exception:
-        return []
-
-
-def search_openfoodfacts_canada(query):
-    """Searches Canadian packaged foods/snacks on Open Food Facts."""
-    try:
-        url = "https://openfoodfacts.org"
-        params = {"search_terms": query, "search_simple": 1, "action": "process", "json": 1, "page_size": 5}
-        resp = requests.get(url, params=params, timeout=6)
-        return resp.json().get("products", [])
-    except Exception:
-        return []
 # --- UI HEADER & TABS ---
 st.title("🏊⚾ AthleteFuel CA")
-st.caption("Personalized Weekly Sports Nutrition & Shopping List Generator (Canadian Nutrient File & Open Food Facts Ready)")
+st.caption("Personalized Multi-Sport Meal Planner & Grocery Generator (Canadian Nutrient File Aligned)")
 
-tab_plan, tab_schedule, tab_profile, tab_discover = st.tabs([
-    "1. Weekly Meal Plan & Groceries",
+tab1, tab2, tab3, tab4 = st.tabs([
+    "1. Athlete Profile & Preferences",
     "2. This Week's Workouts",
-    "3. Athlete Profile & Preferences",
+    "3. Weekly Meal Plan & Groceries",
     "4. Discover New Recipes & Snacks"
 ])
 
-# --- TAB 3: ATHLETE PROFILE ---
-with tab_profile:
-    st.subheader("Athlete Profile (Update Anytime as They Grow)")
-    p = st.session_state.profile
+# ==========================================
+# TAB 1: ATHLETE PROFILE & PREFERENCES
+# ==========================================
+with tab1:
+    st.subheader("Step 1: Athlete Profile & Food Preferences")
+    st.write("Update these details anytime as your body grows or your food preferences change.")
 
-    col1, col2 = st.columns(2)
-    with col1:
-        p["name"] = st.text_input("Athlete Name", value=p["name"])
-        p["age"] = st.number_input("Age (years)", min_value=8, max_value=65, value=int(p["age"]))
-        p["sex"] = st.selectbox("Biological Sex", ["Male", "Female"], index=0 if p["sex"] == "Male" else 1)
-        p["weight_lbs"] = st.number_input("Weight (lbs)", min_value=50.0, max_value=350.0, value=float(p["weight_lbs"]), step=1.0)
-        p["height_cm"] = st.number_input("Height (cm)", min_value=110.0, max_value=220.0, value=float(p["height_cm"]), step=1.0)
+    with st.form("profile_form"):
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            name = st.text_input("Athlete Name", value=st.session_state.profile["name"])
+            age = st.number_input("Age (years)", min_value=8, max_value=65, value=int(st.session_state.profile["age"]))
+            sex = st.selectbox("Biological Sex", ["Male", "Female"], index=0 if st.session_state.profile["sex"] == "Male" else 1)
+        with col2:
+            weight_lbs = st.number_input("Weight (lbs)", min_value=50.0, max_value=350.0, value=float(st.session_state.profile["weight_lbs"]), step=1.0)
+            height_cm = st.number_input("Height (cm)", min_value=110.0, max_value=220.0, value=float(st.session_state.profile["height_cm"]), step=1.0)
+            goal = st.selectbox(
+                "Nutrition Goal",
+                ["Maintain & Fuel Growth", "Lean Muscle / Weight Gain", "Gentle Leaning (Adults Only)"],
+                index=["Maintain & Fuel Growth", "Lean Muscle / Weight Gain", "Gentle Leaning (Adults Only)"].index(st.session_state.profile["goal"])
+            )
+        with col3:
+            primary_sport = st.selectbox(
+                "Primary Sport",
+                ["Competitive Swimming", "Baseball", "Track & Field / Running", "Hockey / Soccer", "Other"],
+                index=0
+            )
+            complexity = st.selectbox(
+                "Cooking Complexity",
+                ["Any", "Quick (<20 min)", "Batch Prep", "Full Cooking"],
+                index=["Any", "Quick (<20 min)", "Batch Prep", "Full Cooking"].index(st.session_state.profile["complexity"])
+            )
+            units = st.selectbox(
+                "Measurement Units",
+                ["Metric (g / mL)", "Kitchen / Imperial (cups, tbsp, oz)"],
+                index=0 if st.session_state.profile["units"] == "Metric (g / mL)" else 1
+            )
 
-    with col2:
-        sports_list = ["Competitive Swimming", "Baseball", "Track / Running", "Hockey / Soccer", "Multi-Sport"]
-        p["primary_sport"] = st.selectbox("Primary Sport", sports_list, index=sports_list.index(p["primary_sport"]) if p["primary_sport"] in sports_list else 0)
-        p["goal"] = st.selectbox("Nutrition Goal", ["Maintain & Fuel Growth", "Lean Muscle / Weight Gain", "Gentle Leaning (Adults Only)"])
-        p["complexity"] = st.selectbox("Cooking Complexity", ["Any", "Quick (<20 min)", "Batch Prep"])
-        p["units"] = st.selectbox("Preferred Measurements", ["Metric (g / mL)", "Kitchen / Imperial (cups / oz)"])
+        st.markdown("---")
+        allergies = st.multiselect(
+            "Strictly Restricted Foods / Allergies (100% Excluded)",
+            ["Dairy", "Gluten", "Eggs", "Peanuts", "Tree Nuts", "Soy", "Fish", "Shellfish"],
+            default=st.session_state.profile["allergies"]
+        )
+        dislikes_raw = st.text_input(
+            "Foods to Avoid / Minimize (comma-separated)",
+            value=", ".join(st.session_state.profile["dislikes"])
+        )
+        favorites_raw = st.text_input(
+            "Favorite Foods to Include Regularly (comma-separated)",
+            value=", ".join(st.session_state.profile["favorites"])
+        )
 
-    st.markdown("---")
-    st.subheader("Food Preferences & Restrictions")
-    allergy_options = ["Dairy", "Gluten", "Peanuts", "Tree Nuts", "Eggs", "Soy", "Shellfish", "Fish"]
-    p["allergies"] = st.multiselect("Strictly Restricted (Allergies / Intolerances)", allergy_options, default=[a for a in p["allergies"] if a in allergy_options])
+        if st.form_submit_button("Save Profile"):
+            st.session_state.profile.update({
+                "name": name,
+                "age": age,
+                "sex": sex,
+                "weight_lbs": weight_lbs,
+                "height_cm": height_cm,
+                "primary_sport": primary_sport,
+                "goal": goal,
+                "complexity": complexity,
+                "units": units,
+                "allergies": allergies,
+                "dislikes": [x.strip().lower() for x in dislikes_raw.split(",") if x.strip()],
+                "favorites": [x.strip().lower() for x in favorites_raw.split(",") if x.strip()]
+            })
+            st.success("Profile saved! Now move to **Tab 2: This Week's Workouts**.")
 
-    dislikes_str = st.text_input("Foods to Avoid / Minimize (comma-separated)", value=", ".join(p["dislikes"]))
-    p["dislikes"] = [x.strip() for x in dislikes_str.split(",") if x.strip()]
-
-    fav_str = st.text_input("Favorite Foods to Include (comma-separated)", value=", ".join(p["favorites"]))
-    p["favorites"] = [x.strip() for x in fav_str.split(",") if x.strip()]
-
-    # Save / Load Profile File so updates persist across sessions
-    st.markdown("---")
-    c_dl, c_ul = st.columns(2)
-    with c_dl:
+    st.markdown("### Save or Load Profile File")
+    p_col1, p_col2 = st.columns(2)
+    with p_col1:
         st.download_button(
-            "Download Saved Profile (.json)",
-            data=json.dumps(p, indent=2),
-            file_name=f"{p['name'].lower().replace(' ', '_')}_profile.json",
+            "Download My Profile (.json)",
+            data=json.dumps(st.session_state.profile, indent=2),
+            file_name=f"{st.session_state.profile['name'].lower().replace(' ', '_')}_profile.json",
             mime="application/json"
         )
-    with c_ul:
-        uploaded = st.file_uploader("Load Previously Saved Profile (.json)", type=["json"])
-        if uploaded is not None:
-            st.session_state.profile.update(json.load(uploaded))
-            st.success("Profile loaded! Switch to Tab 1 to regenerate your plan.")
+    with p_col2:
+        uploaded_prof = st.file_uploader("Upload Saved Profile (.json)", type=["json"])
+        if uploaded_prof is not None:
+            try:
+                loaded = json.load(uploaded_prof)
+                st.session_state.profile.update(loaded)
+                st.success("Saved profile loaded! Refreshing values...")
+            except Exception:
+                st.error("Invalid profile file.")
 
-# --- TAB 2: WEEKLY WORKOUT SCHEDULE ---
-with tab_schedule:
-    st.subheader("Weekly Training & Competition Log")
-    st.write("Adjust workouts week-to-week. Double-header days automatically add recovery fuel.")
+# ==========================================
+# TAB 2: THIS WEEK'S WORKOUTS
+# ==========================================
+with tab2:
+    st.subheader("Step 2: Enter This Week's Practices, Lifts & Games")
+    st.write("Adjust your training load week to week—especially for swim meets or baseball tournament weekends.")
 
-    sport_choices = ["Swimming", "Baseball", "Strength / Lift", "Conditioning / Run", "Other Sport", "Rest / Active Recovery"]
-    intensity_choices = ["Rest", "Light / Technical", "Moderate Practice", "High / Intervals", "Competition / Tournament"]
+    sport_options = ["Swimming", "Baseball", "Strength / Lift", "Conditioning / Run", "Other Sport", "Rest / Active Recovery"]
+    intensity_options = ["Rest", "Light / Technical", "Moderate Practice", "High / Intervals", "Competition / Tournament"]
 
     for day in DAYS_OF_WEEK:
-        with st.expander(f"{day} ({len(st.session_state.schedule[day])} session(s))", expanded=(day in ["Monday", "Saturday"])):
-            num_sess = st.number_input(f"Sessions on {day}", min_value=1, max_value=3, value=len(st.session_state.schedule[day]), key=f"num_{day}")
-            updated_day = []
-            for i in range(int(num_sess)):
-                existing = st.session_state.schedule[day][i] if i < len(st.session_state.schedule[day]) else {"sport": "Swimming", "minutes": 60, "intensity": "Moderate Practice"}
-                c1, c2, c3 = st.columns(3)
-                sp = c1.selectbox("Sport", sport_choices, index=sport_choices.index(existing["sport"]) if existing["sport"] in sport_choices else 0, key=f"{day}_sp_{i}")
-                mins = c2.number_input("Duration (mins)", min_value=0, max_value=300, value=int(existing["minutes"]), step=15, key=f"{day}_min_{i}")
-                inten = c3.selectbox("Intensity / Type", intensity_choices, index=intensity_choices.index(existing["intensity"]) if existing["intensity"] in intensity_choices else 2, key=f"{day}_int_{i}")
-                updated_day.append({"sport": sp, "minutes": mins, "intensity": inten})
-            st.session_state.schedule[day] = updated_day
+        with st.expander(f"{day} ({len([s for s in st.session_state.schedule[day] if s['minutes'] > 0])} active session(s))", expanded=(day in ["Monday", "Saturday"])):
+            sessions = st.session_state.schedule[day]
+            for idx, sess in enumerate(sessions):
+                c1, c2, c3 = st.columns([2, 1, 2])
+                with c1:
+                    s_idx = sport_options.index(sess["sport"]) if sess["sport"] in sport_options else 0
+                    sess["sport"] = st.selectbox(f"Sport #{idx+1}", sport_options, index=s_idx, key=f"{day}_sport_{idx}")
+                with c2:
+                    sess["minutes"] = st.number_input(f"Minutes #{idx+1}", min_value=0, max_value=360, value=int(sess["minutes"]), step=15, key=f"{day}_min_{idx}")
+                with c3:
+                    i_idx = intensity_options.index(sess["intensity"]) if sess["intensity"] in intensity_options else 2
+                    sess["intensity"] = st.selectbox(f"Intensity #{idx+1}", intensity_options, index=i_idx, key=f"{day}_int_{idx}")
 
-# --- TAB 4: DISCOVER RECIPES & CANADIAN SNACKS ---
-with tab_discover:
-    st.subheader("Find Fresh Recipes & Canadian Packaged Snacks")
-    col_r, col_s = st.columns(2)
+            b1, b2 = st.columns([1, 4])
+            with b1:
+                if st.button(f"+ Add 2nd Session ({day})", key=f"add_{day}"):
+                    st.session_state.schedule[day].append({"sport": "Baseball", "minutes": 60, "intensity": "Moderate Practice"})
+                    st.rerun()
+            with b2:
+                if len(sessions) > 1 and st.button(f"Remove Extra Session ({day})", key=f"rem_{day}"):
+                    st.session_state.schedule[day].pop()
+                    st.rerun()
 
-    with col_r:
-        st.markdown("#### Search Web Recipes by Ingredient (TheMealDB)")
-        ing_query = st.text_input("Enter an ingredient (e.g., salmon, chicken, pasta, beef)", value="chicken")
-        if st.button("Search Recipes"):
-            results = search_themealdb(ing_query)
-            if not results:
-                st.warning("No recipes found or API busy—try a simple single ingredient.")
-            for idx, item in enumerate(results):
-                with st.expander(item.get("strMeal", "Recipe")):
-                    st.write(f"**Category:** {item.get('strCategory')} | **Cuisine:** {item.get('strArea')}")
-                    st.write(item.get("strInstructions", "")[:400] + "...")
-                    if st.button("Add to My Meal Rotation", key=f"add_api_{idx}"):
-                        st.session_state.custom_recipes.append({
-                            "name": item.get("strMeal"),
-                            "meal_type": "Dinner",
-                            "complexity": "Quick (<20 min)",
-                            "sport_tags": ["swimming", "baseball"],
-                            "allergens": [],
-                            "base_calories": 600,
-                            "base_protein": 40,
-                            "base_carbs": 65,
-                            "base_fat": 18,
-                            "ingredients": [{"item": f"{item.get('strMeal')} ingredients (see recipe)", "grams": 400, "aisle": "Produce & Meat"}],
-                            "instructions": item.get("strInstructions", "")
-                        })
-                        st.success("Added! Regenerate your weekly plan in Tab 1 to include it.")
+    st.info("All set? Head to **Tab 3: Weekly Meal Plan & Groceries** to build your personalized plan!")
+# ==========================================
+# TAB 3: WEEKLY MEAL PLAN & GROCERIES
+# ==========================================
+with tab3:
+    st.subheader(f"Step 3: Weekly Fuel Plan for {st.session_state.profile['name']}")
 
-    with col_s:
-        st.markdown("#### Search Canadian Packaged Foods (Open Food Facts)")
-        snack_query = st.text_input("Search Canadian products (e.g., granola bar, greek yogurt)", value="granola bar")
-        if st.button("Search Open Food Facts CA"):
-            products = search_openfoodfacts_canada(snack_query)
-            if not products:
-                st.info("No matching products returned.")
-            for prod in products:
-                name = prod.get("product_name", "Unnamed Product")
-                nutr = prod.get("nutriments", {})
-                kcal = nutr.get("energy-kcal_100g", "N/A")
-                prot = nutr.get("proteins_100g", "N/A")
-                carb = nutr.get("carbohydrates_100g", "N/A")
-                st.write(f"**{name}** — Per 100g: {kcal} kcal | {prot}g P | {carb}g C")
+    if st.button("Generate / Refresh Weekly Meal Plan", type="primary"):
+        all_recipes = STARTER_RECIPES + st.session_state.custom_recipes
+        allergies = set(st.session_state.profile["allergies"])
+        dislikes = st.session_state.profile["dislikes"]
+        favorites = st.session_state.profile["favorites"]
+        pref_comp = st.session_state.profile["complexity"]
 
-# --- TAB 1: GENERATE MEAL PLAN & SHOPPING LIST ---
-with tab_plan:
-    if st.button("Generate / Refresh This Week's Meal Plan", type="primary"):
-        all_pool = STARTER_RECIPES + st.session_state.custom_recipes
-        st.session_state.weekly_plan = generate_weekly_plan(st.session_state.profile, st.session_state.schedule, all_pool)
+        # Filter out strict allergies
+        safe_recipes = [
+            r for r in all_recipes
+            if not any(a in allergies for a in r.get("allergens", []))
+        ]
 
-    if st.session_state.weekly_plan is None:
-        all_pool = STARTER_RECIPES + st.session_state.custom_recipes
-        st.session_state.weekly_plan = generate_weekly_plan(st.session_state.profile, st.session_state.schedule, all_pool)
+        if not safe_recipes:
+            st.error("No recipes matched after allergy filters. Try adding custom recipes in Tab 4 or adjusting restrictions.")
+        else:
+            plan = {}
+            for day in DAYS_OF_WEEK:
+                targets = calculate_daily_targets(st.session_state.profile, st.session_state.schedule[day])
+                meal_slots = ["Breakfast", "Lunch", "Dinner", "Snack"]
+                if targets["has_double_header"] or targets["total_minutes"] >= 90:
+                    meal_slots.append("Snack")
 
-    plan_data, shopping_totals = st.session_state.weekly_plan
-    unit_sys = st.session_state.profile.get("units", "Metric (g / mL)")
+                day_meals = []
+                base_cals_sum = 0
 
-    view_plan, view_shop = st.tabs(["7-Day Meal Plan & Nutritionist Notes", "Combined Grocery List"])
+                for slot in meal_slots:
+                    candidates = [r for r in safe_recipes if r["meal_type"] == slot] or safe_recipes
+                    if pref_comp != "Any":
+                        comp_matches = [r for r in candidates if r.get("complexity") == pref_comp]
+                        if comp_matches:
+                            candidates = comp_matches
 
-    with view_plan:
+                    # Weight recipes by favorites (+) and dislikes (-)
+                    weights = []
+                    for r in candidates:
+                        ing_text = " ".join([i["item"].lower() for i in r["ingredients"]]) + " " + r["name"].lower()
+                        score = 10.0
+                        if any(fav in ing_text for fav in favorites):
+                            score += 12.0
+                        if any(dis in ing_text for dis in dislikes):
+                            score = max(1.0, score - 8.0)
+                        weights.append(score)
+
+                    chosen = random.choices(candidates, weights=weights, k=1)[0]
+                    day_meals.append(chosen)
+                    base_cals_sum += chosen["calories"]
+
+                scale_factor = max(0.65, min(1.85, targets["calories"] / max(base_cals_sum, 1)))
+                scaled_meals = []
+                for m in day_meals:
+                    scaled_meals.append({
+                        "name": m["name"],
+                        "meal_type": m["meal_type"],
+                        "calories": round(m["calories"] * scale_factor),
+                        "protein": round(m["protein"] * scale_factor),
+                        "carbs": round(m["carbs"] * scale_factor),
+                        "fat": round(m["fat"] * scale_factor),
+                        "instructions": m["instructions"],
+                        "ingredients": [
+                            {"item": ing["item"], "grams": ing["grams"] * scale_factor, "aisle": ing.get("aisle", "Other")}
+                            for ing in m["ingredients"]
+                        ]
+                    })
+
+                plan[day] = {"targets": targets, "meals": scaled_meals}
+            st.session_state.weekly_plan = plan
+
+    if st.session_state.weekly_plan:
+        grocery_totals = {}
+        units = st.session_state.profile["units"]
+
         for day in DAYS_OF_WEEK:
-            d_info = plan_data[day]
-            t = d_info["targets"]
-            st.markdown(f"### {day} — Target: {t['calories']} kcal ({t['protein']}g P | {t['carbs']}g C | {t['fat']}g F)")
-            st.info(f"**Why this meets your needs:** {t['rationale']}")
-            for m in d_info["meals"]:
-                with st.expander(f"{m['slot']}: {m['name']} ({m['calories']} kcal | {m['protein']}g P | {m['carbs']}g C)"):
-                    st.write(f"**Prep Style:** {m['complexity']} | **Portion Scale:** {m['scale']}x")
-                    for ing in m["ingredients"]:
-                        st.write(f"- {format_amount(ing['grams'], ing['item'], unit_sys)} {ing['item']}")
-                    st.write(f"**Instructions:** {m['instructions']}")
+            day_data = st.session_state.weekly_plan[day]
+            t = day_data["targets"]
+            with st.expander(f"{day} — Target: {t['calories']} kcal | P: {t['protein']}g • C: {t['carbs']}g • F: {t['fat']}g", expanded=(day == "Monday")):
+                st.info(f"**Why This Works:** {t['rationale']}")
+                for m in day_data["meals"]:
+                    st.markdown(f"**{m['meal_type']}: {m['name']}** ({m['calories']} kcal | {m['protein']}g P, {m['carbs']}g C, {m['fat']}g F)")
+                    ing_list = [f"{format_amount(i['grams'], i['item'], units)} {i['item']}" for i in m["ingredients"]]
+                    st.write("• **Ingredients:** " + ", ".join(ing_list))
+                    st.caption(f"Prep: {m['instructions']}")
 
-    with view_shop:
-        st.subheader("Weekly Shopping List (Grouped by Store Aisle)")
-        rows = []
-        for (item_name, aisle), total_g in sorted(shopping_totals.items(), key=lambda x: (x[0][1], x[0][0])):
-            rows.append({
-                "Aisle": aisle,
-                "Ingredient": item_name,
-                "Total Needed": format_amount(total_g, item_name, unit_sys)
-            })
-        df_shop = pd.DataFrame(rows)
-        st.dataframe(df_shop, use_container_width=True, hide_index=True)
-        st.download_button(
-            "Download Shopping List (.csv)",
-            data=df_shop.to_csv(index=False),
-            file_name="athletefuel_shopping_list.csv",
-            mime="text/csv"
-        )
+                    for ing in m["ingredients"]:
+                        key = (ing["aisle"], ing["item"])
+                        grocery_totals[key] = grocery_totals.get(key, 0.0) + ing["grams"]
+
+        st.markdown("---")
+        st.subheader("Weekly Grocery Shopping List (Sorted by Aisle)")
+        shop_rows = []
+        for (aisle, item), total_g in sorted(grocery_totals.items()):
+            shop_rows.append({"Aisle": aisle, "Item": item, "Total Needed": format_amount(total_g, item, units)})
+        shop_df = pd.DataFrame(shop_rows)
+        st.dataframe(shop_df, use_container_width=True, hide_index=True)
+
+        csv_data = shop_df.to_csv(index=False).encode("utf-8")
+        st.download_button("Download Shopping List (.csv)", data=csv_data, file_name="athletefuel_shopping_list.csv", mime="text/csv")
+    else:
+        st.warning("Click **Generate / Refresh Weekly Meal Plan** above after setting your profile and workouts.")
+
+# ==========================================
+# TAB 4: DISCOVER NEW RECIPES & SNACKS
+# ==========================================
+with tab4:
+    st.subheader("Search Online Recipes & Canadian Packaged Snacks")
+    search_mode = st.radio("Search Source", ["Online Meal Ideas (TheMealDB)", "Canadian Packaged Snacks (Open Food Facts)"], horizontal=True)
+    query = st.text_input("Search by ingredient or food name (e.g., salmon, pasta, granola bar, yogurt)")
+
+    if st.button("Search") and query.strip():
+        if "TheMealDB" in search_mode:
+            try:
+                res = requests.get(f"https://themealdb.com{query.strip()}", timeout=8).json()
+                meals = res.get("meals") or []
+                if not meals:
+                    st.info("No recipes found for that term. Try a simpler ingredient like 'chicken' or 'beef'.")
+                for meal in meals[:5]:
+                    with st.expander(f"{meal['strMeal']} ({meal.get('strCategory', 'Meal')})"):
+                        st.write(meal.get("strInstructions", "")[:500] + "...")
+                        if st.button(f"Add '{meal['strMeal']}' to My Dinner Pool", key=f"add_api_{meal['idMeal']}"):
+                            st.session_state.custom_recipes.append({
+                                "name": meal["strMeal"],
+                                "meal_type": "Dinner",
+                                "complexity": "Full Cooking",
+                                "prep_mins": 30,
+                                "allergens": [],
+                                "tags": ["custom"],
+                                "calories": 650,
+                                "protein": 42,
+                                "carbs": 75,
+                                "fat": 18,
+                                "ingredients": [{"item": f"{meal['strMeal']} ingredients (see recipe)", "grams": 400, "aisle": "Produce & Meat"}],
+                                "instructions": meal.get("strInstructions", "Follow standard preparation.")[:350]
+                            })
+                            st.success(f"Added {meal['strMeal']}! Re-generate your plan in Tab 3 to include it.")
+            except Exception:
+                st.error("Could not connect to recipe search right now. Please try again.")
+        else:
+            try:
+                url = f"https://openfoodfacts.org{query.strip()}&search_simple=1&action=process&json=1&page_size=5"
+                res = requests.get(url, timeout=8).json()
+                products = res.get("products") or []
+                if not products:
+                    st.info("No Canadian packaged products found for that search.")
+                for idx, prod in enumerate(products):
+                    p_name = prod.get("product_name", "Unnamed Product")
+                    nutr = prod.get("nutriments", {})
+                    kcal = round(nutr.get("energy-kcal_100g", 250))
+                    prot = round(nutr.get("proteins_100g", 8))
+                    carb = round(nutr.get("carbohydrates_100g", 35))
+                    fat = round(nutr.get("fat_100g", 7))
+                    with st.expander(f"{p_name} (Per 100g: {kcal} kcal | {prot}g P, {carb}g C, {fat}g F)"):
+                        if st.button(f"Add '{p_name}' as a Snack Option", key=f"off_{idx}_{p_name[:10]}"):
+                            st.session_state.custom_recipes.append({
+                                "name": p_name,
+                                "meal_type": "Snack",
+                                "complexity": "Quick (<20 min)",
+                                "prep_mins": 1,
+                                "allergens": [],
+                                "tags": ["packaged-snack"],
+                                "calories": kcal,
+                                "protein": prot,
+                                "carbs": carb,
+                                "fat": fat,
+                                "ingredients": [{"item": p_name, "grams": 100, "aisle": "Snacks"}],
+                                "instructions": "Ready-to-eat packaged athlete snack."
+                            })
+                            st.success(f"Added {p_name} to your Snack pool!")
+            except Exception:
+                st.error("Could not connect to Open Food Facts right now. Please try again.")
+
