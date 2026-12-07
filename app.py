@@ -444,6 +444,31 @@ with tab1:
 with tab2:
     st.subheader("Step 2: Enter This Week's Practices, Lifts & Games")
     st.write("Adjust your training load and workout times week to week—fuel timing adapts automatically.")
+    sc_col1, sc_col2, sc_col3 = st.columns(3)
+    with sc_col1:
+        st.download_button(
+            "Save This Schedule (.json)",
+            data=json.dumps(st.session_state.schedule, indent=2),
+            file_name=f"{st.session_state.profile['name'].lower().replace(' ', '_')}_workouts.json",
+            mime="application/json"
+        )
+    with sc_col2:
+        uploaded_sched = st.file_uploader("Load Saved Schedule (.json)", type=["json"], key="load_sched")
+        if uploaded_sched is not None:
+            try:
+                loaded_s = json.load(uploaded_sched)
+                st.session_state.schedule.update(loaded_s)
+                st.success("Saved workout schedule loaded!")
+                st.rerun()
+            except Exception:
+                st.error("Invalid schedule file.")
+    with sc_col3:
+        if st.button("Reset to Default Training Week"):
+            st.session_state.schedule = {
+                day: [dict(s) for s in sessions] for day, sessions in DEFAULT_SCHEDULE.items()
+            }
+            st.rerun()
+    st.markdown("---")
 
     sport_options = ["Swimming", "Baseball", "Strength / Lift", "Conditioning / Run", "Other Sport", "Rest / Active Recovery"]
     intensity_options = ["Rest", "Light / Technical", "Moderate Practice", "High / Intervals", "Competition / Tournament"]
@@ -534,6 +559,11 @@ with tab3:
             st.session_state.recipe_pool = safe_recipes
             plan = {}
             used_this_week = set()
+            yesterday_keywords = set()
+
+            treat_queue = list(user_treats)
+            random.shuffle(treat_queue)
+            treat_idx = 0
 
             for day in DAYS_OF_WEEK:
                 targets = calculate_daily_targets(st.session_state.profile, st.session_state.schedule[day])
@@ -552,12 +582,13 @@ with tab3:
                 if "Evening (6 PM or later)" in timings or targets["has_double_header"]:
                     meal_slots.append(("Post-Practice Evening Recovery", "Snack"))
 
-                include_treat = bool(user_treats) and (targets["total_minutes"] > 0 or day in ["Friday", "Saturday"])
+                include_treat = bool(treat_queue) and (targets["total_minutes"] > 0 or day in ["Friday", "Saturday"])
                 treat_meal = None
                 calorie_budget_for_meals = targets["calories"]
 
                 if include_treat:
-                    chosen_treat = random.choice(user_treats).title()
+                    chosen_treat = treat_queue[treat_idx % len(treat_queue)].title()
+                    treat_idx += 1
                     treat_cals = 220 if targets["total_minutes"] >= 90 else 170
                     treat_carbs = round((treat_cals * 0.65) / 4)
                     treat_fat = round((treat_cals * 0.30) / 9)
@@ -577,6 +608,7 @@ with tab3:
                     }
 
                 day_meals = []
+                today_keywords = set()
                 base_cals_sum = 0
 
                 for slot_label, base_type in meal_slots:
@@ -594,7 +626,6 @@ with tab3:
                     for r in candidates:
                         ing_text = " ".join([i["item"].lower() for i in r["ingredients"]]) + " " + r["name"].lower()
                         score = 10.0
-                        # Heavily prioritize real online recipes with full instructions when web recipes are enabled
                         if "[Web Recipe]" in r["name"]:
                             score += 85.0
                         if any(fav in ing_text for fav in meal_favorites):
@@ -608,21 +639,23 @@ with tab3:
                             score *= 0.15
                         weights.append(score)
 
-
-
                     chosen = random.choices(candidates, weights=weights, k=1)[0]
                     chosen_copy = dict(chosen)
                     chosen_copy["meal_type"] = slot_label
                     day_meals.append(chosen_copy)
                     used_this_week.add(chosen["name"])
+                    chosen_words = {w for w in chosen["name"].lower().replace("&", "").split() if len(w) > 3 and w not in ["with", "grilled", "roasted", "baked", "lean", "whole", "grain", "[web", "recipe]"]}
+                    today_keywords.update(chosen_words)
                     base_cals_sum += chosen["calories"]
 
+                yesterday_keywords = today_keywords
                 scale_factor = max(0.65, min(1.85, calorie_budget_for_meals / max(base_cals_sum, 1)))
                 scaled_meals = [scale_single_meal(m, m["calories"] * scale_factor) for m in day_meals]
                 if treat_meal:
                     scaled_meals.append(treat_meal)
                 plan[day] = {"targets": targets, "meals": scaled_meals}
             st.session_state.weekly_plan = plan
+
     if st.session_state.weekly_plan:
         grocery_totals = {}
         units = st.session_state.profile["units"]
