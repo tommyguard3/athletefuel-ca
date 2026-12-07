@@ -644,7 +644,7 @@ with tab3:
 
                     # 60/40 Split on Lunch & Dinner: ~60% cycle through favorites, ~40% bring in lean variety
                     if base_type in ["Lunch", "Dinner"] and savory_queue:
-                        if savory_idx % 5 in:
+                        if savory_idx % 5 in (0, 1, 2):
                             target_fav = savory_queue[savory_idx % len(savory_queue)]
                             fav_matches = [
                                 r for r in candidates
