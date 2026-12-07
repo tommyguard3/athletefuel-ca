@@ -222,110 +222,162 @@ def fetch_online_recipes(search_terms):
 
 def generate_dynamic_athlete_combos():
     combos = []
+    # (Title, P, C, F, allergens, style, ingredients_list, cook_step)
     proteins = [
-        ("Grilled Chicken Breast", 160, 46, 0, 5, [], "Meat & Seafood"),
-        ("Lean Ground Turkey", 150, 38, 0, 11, [], "Meat & Seafood"),
-        ("Pan-Seared Steak Strips", 150, 42, 0, 14, [], "Meat & Seafood"),
-        ("Baked Cod Fillet", 170, 39, 0, 2, ["Fish"], "Meat & Seafood"),
-        ("Shredded Rotisserie Chicken", 150, 43, 0, 8, [], "Meat & Seafood"),
-        ("Crispy Tofu Cubes", 180, 24, 6, 12, ["Soy"], "Produce"),
-        ("Canned Tuna & White Beans", 160, 38, 22, 3, ["Fish"], "Canned & Dry Goods"),
-    ]
-    carbs = [
-        ("Jasmine Rice", 90, 6, 72, 1, [], "Grains & Pasta"),
-        ("Quinoa", 90, 12, 58, 5, [], "Grains & Pasta"),
-        ("Whole Wheat Penne", 95, 12, 68, 2, ["Gluten"], "Grains & Pasta"),
-        ("Roasted Baby Potatoes", 260, 5, 52, 0, [], "Produce"),
-        ("Sweet Potato Cubes", 260, 4, 54, 0, [], "Produce"),
-        ("Whole Grain Wrap Tortilla", 80, 7, 46, 4, ["Gluten"], "Bakery"),
-    ]
-    veggies_sauces = [
-        ("Steamed Broccoli & Teriyaki Glaze", 140, 4, 16, 4, ["Soy"], "Produce"),
-        ("Roasted Zucchini & Olive Oil", 140, 2, 8, 10, [], "Produce"),
-        ("Bell Peppers, Corn & Salsa", 150, 3, 22, 1, [], "Produce"),
-        ("Spinach, Cucumber & Greek Tzatziki", 140, 5, 10, 7, ["Dairy"], "Produce"),
-        ("Green Beans & Garlic Butter", 130, 3, 10, 9, ["Dairy"], "Produce"),
+        ("Grilled Chicken Breast", 46, 0, 5, [], "any",
+         [{"item": "Boneless skinless chicken breast", "grams": 160, "aisle": "Meat & Seafood"}, {"item": "Olive oil", "grams": 5, "aisle": "Pantry & Condiments"}],
+         "Season chicken breast with salt, pepper, and garlic powder; grill or pan-sear 6-7 mins per side until internal temp reaches 165F (74C)."),
+        ("Lean Ground Beef Skillet", 39, 0, 14, [], "texmex_or_rice",
+         [{"item": "Extra-lean ground beef", "grams": 150, "aisle": "Meat & Seafood"}, {"item": "Taco or chili seasoning", "grams": 5, "aisle": "Pantry & Condiments"}],
+         "Brown ground beef in a skillet over medium-high heat for 7-8 mins, drain excess fat, and stir in seasoning."),
+        ("Pan-Seared Sirloin Steak", 42, 0, 13, [], "potato_or_rice",
+         [{"item": "Top sirloin steak", "grams": 150, "aisle": "Meat & Seafood"}, {"item": "Butter", "grams": 6, "aisle": "Dairy & Eggs"}],
+         "Season steak with salt and pepper; sear in a hot skillet with butter 3-4 mins per side for medium, then rest 5 mins before slicing."),
+        ("Roasted Pork Tenderloin", 44, 0, 7, [], "potato_or_rice",
+         [{"item": "Pork tenderloin", "grams": 160, "aisle": "Meat & Seafood"}, {"item": "Olive oil", "grams": 5, "aisle": "Pantry & Condiments"}],
+         "Rub pork tenderloin with olive oil, garlic, and rosemary; roast at 400F (200C) for 20-22 mins until internal temp hits 145F (63C)."),
+        ("Grilled Pork Chop", 42, 0, 11, [], "potato_or_rice",
+         [{"item": "Boneless center-cut pork chop", "grams": 160, "aisle": "Meat & Seafood"}, {"item": "Olive oil", "grams": 5, "aisle": "Pantry & Condiments"}],
+         "Brush pork chop with olive oil and season; grill or pan-sear 4-5 mins per side until cooked through."),
+        ("Mild Italian Sausage", 28, 2, 22, [], "pasta_or_potato",
+         [{"item": "Mild Italian pork sausages", "grams": 140, "aisle": "Meat & Seafood"}],
+         "Pan-sear or bake Italian sausages at 400F (200C) for 18-20 mins until browned and cooked through, then slice."),
+        ("Honey Garlic Sausage", 30, 6, 14, [], "potato_or_rice",
+         [{"item": "Honey garlic sausages", "grams": 140, "aisle": "Meat & Seafood"}],
+         "Cook sausages in a skillet over medium heat with a splash of water for 12-15 mins until browned."),
+        ("Lean Ground Turkey", 38, 0, 11, [], "any",
+         [{"item": "Lean ground turkey", "grams": 150, "aisle": "Meat & Seafood"}, {"item": "Olive oil", "grams": 5, "aisle": "Pantry & Condiments"}],
+         "Cook ground turkey in olive oil over medium-high heat for 7-8 mins, breaking apart with a spatula, and season to taste."),
+        ("Baked Atlantic Salmon", 38, 0, 18, ["Fish"], "potato_or_rice",
+         [{"item": "Atlantic salmon fillet", "grams": 160, "aisle": "Meat & Seafood"}, {"item": "Lemon juice & olive oil", "grams": 8, "aisle": "Pantry & Condiments"}],
+         "Drizzle salmon with olive oil and lemon juice; bake at 400F (200C) for 12-14 mins until fish flakes easily with a fork."),
+        ("Shredded Rotisserie Chicken", 43, 0, 8, [], "wrap_or_rice",
+         [{"item": "Pre-cooked rotisserie chicken breast (shredded)", "grams": 150, "aisle": "Meat & Seafood"}],
+         "Warm shredded rotisserie chicken in a skillet or microwave for 90 seconds."),
     ]
 
-    for p_name, p_g, p_p, p_c, p_f, p_all, p_aisle in proteins:
-        for c_name, c_g, c_p, c_c, c_f, c_all, c_aisle in carbs:
-            v_name, v_g, v_p, v_c, v_f, v_all, v_aisle = random.choice(veggies_sauces)
-            tot_p, tot_c, tot_f = p_p + c_p + v_p, p_c + c_c + v_c, p_f + c_f + v_f
-            m_type = "Lunch" if "Wrap" in c_name or "Tuna" in p_name or "Rotisserie" in p_name else "Dinner"
+    pairings = [
+        ("Jasmine Rice & Steamed Broccoli", 10, 82, 4, [], ["any", "texmex_or_rice", "potato_or_rice", "wrap_or_rice"], "Dinner",
+         [{"item": "Jasmine rice (dry weight)", "grams": 90, "aisle": "Grains & Pasta"}, {"item": "Fresh broccoli florets", "grams": 130, "aisle": "Produce"}],
+         "Simmer rice in water for 15 mins; steam broccoli florets for 4-5 mins until bright green and tender."),
+        ("Garlic Roasted Potatoes & Green Beans", 8, 60, 9, [], ["any", "potato_or_rice"], "Dinner",
+         [{"item": "Baby potatoes (halved)", "grams": 250, "aisle": "Produce"}, {"item": "Fresh green beans", "grams": 120, "aisle": "Produce"}, {"item": "Olive oil", "grams": 8, "aisle": "Pantry & Condiments"}],
+         "Toss halved baby potatoes and green beans in olive oil and garlic powder; roast at 400F (200C) for 25 mins."),
+        ("Sweet Potato Mash & Asparagus", 7, 62, 8, [], ["any", "potato_or_rice"], "Dinner",
+         [{"item": "Sweet potato (peeled & cubed)", "grams": 250, "aisle": "Produce"}, {"item": "Asparagus spears", "grams": 120, "aisle": "Produce"}, {"item": "Butter", "grams": 8, "aisle": "Dairy & Eggs"}],
+         "Boil sweet potato cubes 12 mins and mash with butter; roast or pan-sear asparagus for 6-8 mins."),
+        ("Penne Marinara & Wilted Spinach", 14, 78, 6, ["Gluten"], ["any", "pasta_or_potato"], "Dinner",
+         [{"item": "Penne pasta (dry weight)", "grams": 95, "aisle": "Grains & Pasta"}, {"item": "Marinara tomato sauce", "grams": 130, "aisle": "Canned & Dry Goods"}, {"item": "Baby spinach", "grams": 60, "aisle": "Produce"}],
+         "Boil penne until al dente, drain, and toss with warmed marinara sauce and fresh spinach until wilted."),
+        ("Bowtie Pasta with Parmesan & Peas", 16, 74, 9, ["Gluten", "Dairy"], ["any", "pasta_or_potato"], "Dinner",
+         [{"item": "Bowtie/farfalle pasta (dry weight)", "grams": 95, "aisle": "Grains & Pasta"}, {"item": "Frozen green peas", "grams": 80, "aisle": "Frozen"}, {"item": "Grated Parmesan cheese", "grams": 20, "aisle": "Dairy & Eggs"}],
+         "Boil pasta, adding frozen peas for the last 2 mins; drain and toss with Parmesan cheese and black pepper."),
+        ("Cilantro Rice, Black Beans & Salsa", 13, 84, 3, [], ["any", "texmex_or_rice", "wrap_or_rice"], "Lunch",
+         [{"item": "White or brown rice (dry weight)", "grams": 85, "aisle": "Grains & Pasta"}, {"item": "Canned black beans (rinsed)", "grams": 75, "aisle": "Canned & Dry Goods"}, {"item": "Jarred salsa", "grams": 60, "aisle": "Pantry & Condiments"}],
+         "Combine cooked rice with rinsed black beans and top with salsa."),
+        ("Whole Wheat Cheddar Wrap", 13, 50, 11, ["Gluten", "Dairy"], ["any", "wrap_or_rice", "texmex_or_rice"], "Lunch",
+         [{"item": "Large whole wheat tortilla", "grams": 80, "aisle": "Bakery"}, {"item": "Shredded cheddar cheese", "grams": 25, "aisle": "Dairy & Eggs"}, {"item": "Shredded romaine lettuce", "grams": 50, "aisle": "Produce"}],
+         "Layer protein, shredded cheddar, and crisp romaine inside the tortilla and roll tightly."),
+        ("Quinoa, Roasted Zucchini & Bell Peppers", 14, 66, 9, [], ["any", "potato_or_rice", "wrap_or_rice"], "Lunch",
+         [{"item": "Dry quinoa", "grams": 90, "aisle": "Grains & Pasta"}, {"item": "Diced zucchini & bell pepper", "grams": 140, "aisle": "Produce"}, {"item": "Olive oil", "grams": 6, "aisle": "Pantry & Condiments"}],
+         "Simmer quinoa in water for 15 mins; saute diced zucchini and bell peppers in olive oil for 6 mins."),
+    ]
+
+    for p_name, p_p, p_c, p_f, p_all, p_style, p_ings, p_step in proteins:
+        for pair_name, pv_p, pv_c, pv_f, pv_all, allowed, m_type, pv_ings, pv_step in pairings:
+            if p_style not in allowed and "any" not in allowed:
+                continue
+            tot_p, tot_c, tot_f = p_p + pv_p, p_c + pv_c, p_f + pv_f
             combos.append({
-                "name": f"{p_name} with {c_name} & {v_name}",
+                "name": f"{p_name} with {pair_name}",
                 "meal_type": m_type,
-                "complexity": "Quick (<20 min)" if "Wrap" in c_name or "Rotisserie" in p_name else "Batch Prep",
-                "prep_mins": 18,
-                "allergens": list(set(p_all + c_all + v_all)),
+                "complexity": "Quick (<20 min)" if m_type == "Lunch" else "Full Cooking",
+                "prep_mins": 20,
+                "allergens": list(set(p_all + pv_all)),
                 "tags": ["dynamic-builder"],
                 "calories": (tot_p * 4) + (tot_c * 4) + (tot_f * 9),
                 "protein": tot_p,
                 "carbs": tot_c,
                 "fat": tot_f,
-                "ingredients": [
-                    {"item": p_name, "grams": p_g, "aisle": p_aisle},
-                    {"item": c_name, "grams": c_g, "aisle": c_aisle},
-                    {"item": v_name, "grams": v_g, "aisle": v_aisle},
-                ],
-                "instructions": f"Prepare {c_name}, cook or warm {p_name}, and serve together with {v_name}."
+                "ingredients": p_ings + pv_ings,
+                "instructions": f"{p_step} {pv_step}"
             })
-
     snack_bases = [
-        ("Greek Yogurt Bowl", 175, 18, 8, 3, ["Dairy"], "Dairy & Eggs"),
-        ("Cottage Cheese Cup", 175, 21, 7, 4, ["Dairy"], "Dairy & Eggs"),
-        ("Chocolate Milk Shake", 350, 14, 42, 4, ["Dairy"], "Dairy & Eggs"),
-        ("Sliced Turkey Roll-Ups", 90, 20, 2, 3, [], "Meat & Seafood"),
-        ("Hard-Boiled Eggs (2)", 100, 13, 1, 10, ["Eggs"], "Dairy & Eggs"),
-        ("Protein Smoothie", 300, 26, 28, 4, ["Dairy"], "Dairy & Eggs"),
+        ("Greek Yogurt Bowl", 18, 8, 3, ["Dairy"],
+         [{"item": "Plain 2% Greek yogurt", "grams": 175, "aisle": "Dairy & Eggs"}, {"item": "Honey", "grams": 10, "aisle": "Pantry & Condiments"}],
+         "Spoon Greek yogurt into a bowl and drizzle with honey."),
+        ("Cottage Cheese Cup", 21, 7, 4, ["Dairy"],
+         [{"item": "2% Cottage cheese", "grams": 175, "aisle": "Dairy & Eggs"}],
+         "Scoop cottage cheese into a chilled bowl or container."),
+        ("Cocoa Banana Recovery Shake", 18, 46, 5, ["Dairy"],
+         [{"item": "2% Milk", "grams": 300, "aisle": "Dairy & Eggs"}, {"item": "Unsweetened cocoa powder", "grams": 8, "aisle": "Pantry & Condiments"}, {"item": "Pure maple syrup", "grams": 12, "aisle": "Pantry & Condiments"}],
+         "Blend 2% milk, cocoa powder, maple syrup, and ice for 30 seconds until frothy."),
+        ("Turkey & Cheddar Roll-Ups", 22, 2, 7, ["Dairy"],
+         [{"item": "Sliced deli roasted turkey breast", "grams": 85, "aisle": "Meat & Seafood"}, {"item": "Cheddar cheese slice", "grams": 20, "aisle": "Dairy & Eggs"}],
+         "Wrap sliced turkey tightly around cheddar cheese strips."),
+        ("Hard-Boiled Eggs", 13, 1, 10, ["Eggs"],
+         [{"item": "Large eggs (hard-boiled, peeled)", "grams": 100, "aisle": "Dairy & Eggs"}],
+         "Slice hard-boiled eggs and season with a pinch of salt and pepper."),
+        ("Vanilla Whey Protein Shake", 26, 18, 4, ["Dairy"],
+         [{"item": "2% Milk or cold water", "grams": 250, "aisle": "Dairy & Eggs"}, {"item": "Whey protein powder", "grams": 30, "aisle": "Supplements & Dry Goods"}],
+         "Shake or blend whey protein powder with cold 2% milk until smooth."),
     ]
     snack_carbs = [
-        ("Banana", 120, 1, 27, 0, [], "Produce"),
-        ("Apple & Honey", 180, 0, 32, 0, [], "Produce"),
-        ("Blueberries & Granola", 90, 3, 34, 4, ["Gluten"], "Grains & Pasta"),
-        ("Salted Pretzels", 40, 3, 32, 1, ["Gluten"], "Snacks"),
-        ("Rice Cakes & Jam", 45, 2, 36, 1, [], "Snacks"),
-        ("Whole Grain Crackers", 35, 3, 24, 4, ["Gluten"], "Snacks"),
+        ("Ripe Banana", 1, 27, 0, [], [{"item": "Banana", "grams": 120, "aisle": "Produce"}], "Serve with a peeled banana."),
+        ("Crisp Apple", 0, 25, 0, [], [{"item": "Apple (sliced)", "grams": 180, "aisle": "Produce"}], "Pair with sliced fresh apple."),
+        ("Blueberries & Granola", 3, 34, 4, ["Gluten"], [{"item": "Fresh or frozen blueberries", "grams": 60, "aisle": "Produce"}, {"item": "Oat granola", "grams": 35, "aisle": "Grains & Pasta"}], "Top with blueberries and crunchy oat granola."),
+        ("Salted Pretzels", 3, 32, 1, ["Gluten"], [{"item": "Salted pretzel twists", "grams": 40, "aisle": "Snacks"}], "Serve alongside salted pretzels for sodium and quick carbs."),
+        ("Rice Cakes & Jam", 2, 34, 1, [], [{"item": "Plain rice cakes (2)", "grams": 20, "aisle": "Snacks"}, {"item": "Strawberry jam", "grams": 15, "aisle": "Pantry & Condiments"}], "Spread strawberry jam over crisp rice cakes."),
+        ("Whole Grain Crackers", 3, 24, 4, ["Gluten"], [{"item": "Whole wheat crackers", "grams": 35, "aisle": "Snacks"}], "Pair with whole grain crackers."),
     ]
-    for b_name, b_g, b_p, b_c, b_f, b_all, b_aisle in snack_bases:
-        for sc_name, sc_g, sc_p, sc_c, sc_f, sc_all, sc_aisle in snack_carbs:
+    for b_name, b_p, b_c, b_f, b_all, b_ings, b_step in snack_bases:
+        for sc_name, sc_p, sc_c, sc_f, sc_all, sc_ings, sc_step in snack_carbs:
             tot_p, tot_c, tot_f = b_p + sc_p, b_c + sc_c, b_f + sc_f
             combos.append({
-                "name": f"{b_name} + {sc_name}",
+                "name": f"{b_name} & {sc_name}",
                 "meal_type": "Snack",
                 "complexity": "Quick (<20 min)",
-                "prep_mins": 3,
+                "prep_mins": 4,
                 "allergens": list(set(b_all + sc_all)),
                 "tags": ["dynamic-snack"],
                 "calories": (tot_p * 4) + (tot_c * 4) + (tot_f * 9),
                 "protein": tot_p,
                 "carbs": tot_c,
                 "fat": tot_f,
-                "ingredients": [
-                    {"item": b_name, "grams": b_g, "aisle": b_aisle},
-                    {"item": sc_name, "grams": sc_g, "aisle": sc_aisle},
-                ],
-                "instructions": f"Pair {b_name} with {sc_name} for balanced post-practice or between-meal fuel."
+                "ingredients": b_ings + sc_ings,
+                "instructions": f"{b_step} {sc_step}"
             })
 
     bfast_bases = [
-        ("Scrambled Eggs (3) & Turkey Bacon", 180, 24, 2, 16, ["Eggs"], "Dairy & Eggs"),
-        ("Warm Rolled Oats in 2% Milk", 280, 14, 54, 6, ["Dairy"], "Grains & Pasta"),
-        ("Whey Protein & Milk Smoothie", 320, 28, 16, 4, ["Dairy"], "Dairy & Eggs"),
-        ("Greek Yogurt & Chia Bowl", 220, 22, 14, 5, ["Dairy"], "Dairy & Eggs"),
-        ("Whole Grain Waffles (2)", 140, 8, 52, 8, ["Gluten", "Eggs", "Dairy"], "Frozen"),
-        ("Cottage Cheese & Egg Scramble", 200, 26, 5, 11, ["Dairy", "Eggs"], "Dairy & Eggs"),
+        ("Scrambled Eggs & Breakfast Sausage", 25, 2, 18, ["Eggs"],
+         [{"item": "Large eggs", "grams": 150, "aisle": "Dairy & Eggs"}, {"item": "Pork or turkey breakfast sausages", "grams": 60, "aisle": "Meat & Seafood"}],
+         "Cook breakfast sausages in a skillet for 8-10 mins; whisk eggs and scramble in a non-stick pan over medium-low heat for 3-4 mins."),
+        ("Warm Rolled Oats in Milk", 14, 54, 6, ["Dairy"],
+         [{"item": "Large-flake rolled oats", "grams": 75, "aisle": "Grains & Pasta"}, {"item": "2% Milk", "grams": 220, "aisle": "Dairy & Eggs"}],
+         "Simmer oats in 2% milk over medium heat for 5 mins (or microwave 2.5 mins), stirring until creamy."),
+        ("Berry Whey Breakfast Smoothie", 28, 34, 4, ["Dairy"],
+         [{"item": "2% Milk", "grams": 250, "aisle": "Dairy & Eggs"}, {"item": "Whey protein powder", "grams": 25, "aisle": "Supplements & Dry Goods"}, {"item": "Frozen mixed berries", "grams": 90, "aisle": "Frozen"}],
+         "Blend 2% milk, whey protein, and frozen berries on high for 45 seconds until smooth."),
+        ("Greek Yogurt & Chia Bowl", 22, 14, 5, ["Dairy"],
+         [{"item": "Plain 2% Greek yogurt", "grams": 200, "aisle": "Dairy & Eggs"}, {"item": "Chia seeds", "grams": 10, "aisle": "Grains & Pasta"}],
+         "Stir chia seeds into Greek yogurt and let sit 5 mins to thicken."),
+        ("Toasted Whole Grain Waffles", 8, 52, 8, ["Gluten", "Eggs", "Dairy"],
+         [{"item": "Frozen whole grain waffles (2)", "grams": 110, "aisle": "Frozen"}, {"item": "Pure maple syrup", "grams": 20, "aisle": "Pantry & Condiments"}],
+         "Toast waffles until crisp and drizzle with pure maple syrup."),
+        ("Egg & Cheddar Breakfast Burrito", 24, 28, 14, ["Dairy", "Eggs", "Gluten"],
+         [{"item": "Large eggs", "grams": 120, "aisle": "Dairy & Eggs"}, {"item": "Whole wheat tortilla", "grams": 65, "aisle": "Bakery"}, {"item": "Shredded cheddar cheese", "grams": 25, "aisle": "Dairy & Eggs"}],
+         "Scramble eggs, spoon onto warmed tortilla, top with cheddar cheese, and roll into a burrito."),
     ]
     bfast_sides = [
-        ("Sliced Banana & Honey", 135, 1, 38, 0, [], "Produce"),
-        ("Wild Blueberries & Maple Syrup", 100, 1, 28, 0, [], "Frozen"),
-        ("Whole Wheat Toast & Peanut Butter", 105, 10, 36, 12, ["Gluten", "Peanuts"], "Bakery"),
-        ("Diced Strawberries & Granola", 125, 3, 36, 3, ["Gluten"], "Produce"),
-        ("Apple Slices & Cinnamon", 160, 0, 24, 0, [], "Produce"),
-        ("Hashbrown Potatoes", 150, 3, 32, 7, [], "Frozen"),
+        ("Sliced Banana", 1, 27, 0, [], [{"item": "Banana", "grams": 120, "aisle": "Produce"}], "Top or serve with sliced banana."),
+        ("Wild Blueberries", 1, 20, 0, [], [{"item": "Frozen or fresh wild blueberries", "grams": 90, "aisle": "Frozen"}], "Add wild blueberries on top."),
+        ("Peanut Butter Toast", 10, 36, 12, ["Gluten", "Peanuts"], [{"item": "Whole wheat bread (1-2 slices)", "grams": 60, "aisle": "Bakery"}, {"item": "Natural peanut butter", "grams": 20, "aisle": "Pantry & Condiments"}], "Serve with toasted whole wheat bread spread with peanut butter."),
+        ("Fresh Strawberries", 1, 10, 0, [], [{"item": "Fresh strawberries (hulled & halved)", "grams": 120, "aisle": "Produce"}], "Pair with fresh halved strawberries."),
+        ("Navel Orange Wedges", 1, 18, 0, [], [{"item": "Navel orange", "grams": 150, "aisle": "Produce"}], "Serve alongside fresh orange wedges."),
+        ("Crispy Oven Hashbrowns", 3, 32, 7, [], [{"item": "Frozen diced or shredded hashbrowns", "grams": 140, "aisle": "Frozen"}], "Bake or pan-fry hashbrowns until golden and crisp."),
     ]
-    for bb_name, bb_g, bb_p, bb_c, bb_f, bb_all, bb_aisle in bfast_bases:
-        for bs_name, bs_g, bs_p, bs_c, bs_f, bs_all, bs_aisle in bfast_sides:
+    for bb_name, bb_p, bb_c, bb_f, bb_all, bb_ings, bb_step in bfast_bases:
+        for bs_name, bs_p, bs_c, bs_f, bs_all, bs_ings, bs_step in bfast_sides:
             tot_p, tot_c, tot_f = bb_p + bs_p, bb_c + bs_c, bb_f + bs_f
             combos.append({
                 "name": f"{bb_name} with {bs_name}",
@@ -338,13 +390,11 @@ def generate_dynamic_athlete_combos():
                 "protein": tot_p,
                 "carbs": tot_c,
                 "fat": tot_f,
-                "ingredients": [
-                    {"item": bb_name, "grams": bb_g, "aisle": bb_aisle},
-                    {"item": bs_name, "grams": bs_g, "aisle": bs_aisle},
-                ],
-                "instructions": f"Prepare {bb_name} and serve with {bs_name} for balanced morning energy."
+                "ingredients": bb_ings + bs_ings,
+                "instructions": f"{bb_step} {bs_step}"
             })
     return combos
+
 st.title("🏊⚾ AthleteFuel CA")
 st.caption("Personalized Multi-Sport Meal Planner & Grocery Generator (Canadian Nutrient File Aligned)")
 
