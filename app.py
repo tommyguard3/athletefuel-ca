@@ -87,15 +87,18 @@ def calculate_daily_targets(profile, day_sessions):
 
     workout_cals = 0.0
     total_minutes = 0
-    is_comp_day = False
+       is_comp_day = False
     has_double_header = len([s for s in day_sessions if s["minutes"] > 0]) >= 2
+    timings = []
 
     for sess in day_sessions:
         mins = int(sess.get("minutes", 0))
         sport = sess.get("sport", "Rest / Active Recovery")
         intensity = sess.get("intensity", "Moderate Practice")
+        timing = sess.get("time_of_day", "Afternoon (After School)")
         if mins > 0 and sport != "Rest / Active Recovery":
             total_minutes += mins
+            timings.append(timing)
             workout_cals += burn_rates.get(sport, 0.10) * weight_kg * mins * intensity_mult.get(intensity, 1.0)
             if intensity == "Competition / Tournament":
                 is_comp_day = True
@@ -112,7 +115,7 @@ def calculate_daily_targets(profile, day_sessions):
 
     reasons = []
     if age <= 18:
-        reasons.append("Includes an adolescent growth & bone-development energy buffer.")
+        reasons.append("Includes an adolescent growth & bone-development buffer.")
     if is_comp_day:
         reasons.append("Competition Day: Elevated carbs to maximize glycogen and prevent late-game/meet fatigue.")
     elif total_minutes >= 90:
@@ -121,8 +124,15 @@ def calculate_daily_targets(profile, day_sessions):
         reasons.append("Recovery Day: Trimmed starchy carbs while keeping protein high to rebuild tissue.")
     else:
         reasons.append("Moderate Training: Balanced fuel for steady blood sugar and recovery.")
+
+    if "Early Morning (Pre-Breakfast)" in timings:
+        reasons.append("Early AM Timing: Added a fast, low-fiber Pre-Practice Carb top-up before jumping in, followed by a full recovery breakfast.")
+    if "Afternoon (After School)" in timings:
+        reasons.append("Afternoon Timing: Scheduled a pre-practice carb/protein snack 60-90 mins before training so energy doesn't dip after school.")
+    if "Evening (6 PM or later)" in timings:
+        reasons.append("Evening Timing: Added a post-practice evening recovery snack to rebuild muscle overnight without heavy digestion.")
     if has_double_header:
-        reasons.append("Double-Session Alert: Added an extra recovery snack to bridge back-to-back workouts.")
+        reasons.append("Double-Session Alert: Included extra recovery fuel to bridge back-to-back workouts.")
     if sex == "Female":
         reasons.append("Prioritizes iron- and calcium-rich foods for female athlete endurance and bone health.")
 
@@ -134,10 +144,9 @@ def calculate_daily_targets(profile, day_sessions):
         "total_minutes": total_minutes,
         "is_comp_day": is_comp_day,
         "has_double_header": has_double_header,
+        "timings": timings,
         "rationale": " ".join(reasons)
     }
-
-
 def format_amount(grams, item_name, unit_system):
     grams = round(grams)
     if unit_system == "Metric (g / mL)":
@@ -425,16 +434,17 @@ with tab1:
 
 with tab2:
     st.subheader("Step 2: Enter This Week's Practices, Lifts & Games")
-    st.write("Adjust your training load week to week—especially for swim meets or baseball tournament weekends.")
+    st.write("Adjust your training load and workout times week to week—fuel timing adapts automatically.")
 
     sport_options = ["Swimming", "Baseball", "Strength / Lift", "Conditioning / Run", "Other Sport", "Rest / Active Recovery"]
     intensity_options = ["Rest", "Light / Technical", "Moderate Practice", "High / Intervals", "Competition / Tournament"]
+    time_options = ["Early Morning (Pre-Breakfast)", "Morning / Midday", "Afternoon (After School)", "Evening (6 PM or later)"]
 
     for day in DAYS_OF_WEEK:
         with st.expander(f"{day} ({len([s for s in st.session_state.schedule[day] if s['minutes'] > 0])} active session(s))", expanded=(day in ["Monday", "Saturday"])):
             sessions = st.session_state.schedule[day]
             for idx, sess in enumerate(sessions):
-                c1, c2, c3 = st.columns([2, 1, 2])
+                c1, c2, c3, c4 = st.columns([2, 1, 2, 2])
                 with c1:
                     s_idx = sport_options.index(sess["sport"]) if sess["sport"] in sport_options else 0
                     sess["sport"] = st.selectbox(f"Sport #{idx+1}", sport_options, index=s_idx, key=f"{day}_sport_{idx}")
@@ -443,11 +453,15 @@ with tab2:
                 with c3:
                     i_idx = intensity_options.index(sess["intensity"]) if sess["intensity"] in intensity_options else 2
                     sess["intensity"] = st.selectbox(f"Intensity #{idx+1}", intensity_options, index=i_idx, key=f"{day}_int_{idx}")
+                with c4:
+                    curr_t = sess.get("time_of_day", "Afternoon (After School)")
+                    t_idx = time_options.index(curr_t) if curr_t in time_options else 2
+                    sess["time_of_day"] = st.selectbox(f"Time of Day #{idx+1}", time_options, index=t_idx, key=f"{day}_time_{idx}")
 
             b1, b2 = st.columns([1, 4])
             with b1:
                 if st.button(f"+ Add 2nd Session ({day})", key=f"add_{day}"):
-                    st.session_state.schedule[day].append({"sport": "Baseball", "minutes": 60, "intensity": "Moderate Practice"})
+                    st.session_state.schedule[day].append({"sport": "Baseball", "minutes": 60, "intensity": "Moderate Practice", "time_of_day": "Evening (6 PM or later)"})
                     st.rerun()
             with b2:
                 if len(sessions) > 1 and st.button(f"Remove Extra Session ({day})", key=f"rem_{day}"):
@@ -498,8 +512,12 @@ with tab3:
             safe_recipes = get_filtered_recipe_pool(use_web_recipes)
 
         dislikes = st.session_state.profile["dislikes"]
-        favorites = st.session_state.profile["favorites"]
+        raw_favorites = st.session_state.profile["favorites"]
         pref_comp = st.session_state.profile["complexity"]
+
+        treat_keywords = ["chocolate", "candy", "gummies", "gummy", "cookie", "cookies", "ice cream", "chips", "brownie", "donut", "soda", "pop"]
+        user_treats = [f for f in raw_favorites if any(tk in f for tk in treat_keywords)]
+        meal_favorites = [f for f in raw_favorites if f not in user_treats]
 
         if not safe_recipes:
             st.error("No recipes matched after allergy filters. Try adjusting restrictions.")
@@ -510,15 +528,50 @@ with tab3:
 
             for day in DAYS_OF_WEEK:
                 targets = calculate_daily_targets(st.session_state.profile, st.session_state.schedule[day])
-                meal_slots = ["Breakfast", "Lunch", "Dinner", "Snack"]
-                if targets["has_double_header"] or targets["total_minutes"] >= 90:
-                    meal_slots.append("Snack")
+                timings = targets.get("timings", [])
+
+                meal_slots = []
+                if "Early Morning (Pre-Breakfast)" in timings:
+                    meal_slots.append(("Pre-Practice Quick Fuel (Early AM)", "Snack"))
+                meal_slots.append(("Breakfast", "Breakfast"))
+                meal_slots.append(("Lunch", "Lunch"))
+                if "Afternoon (After School)" in timings or targets["total_minutes"] >= 60:
+                    meal_slots.append(("Pre-Practice / Afternoon Snack", "Snack"))
+                else:
+                    meal_slots.append(("Afternoon Snack", "Snack"))
+                meal_slots.append(("Dinner", "Dinner"))
+                if "Evening (6 PM or later)" in timings or targets["has_double_header"]:
+                    meal_slots.append(("Post-Practice Evening Recovery", "Snack"))
+
+                include_treat = bool(user_treats) and (targets["total_minutes"] > 0 or day in ["Friday", "Saturday"])
+                treat_meal = None
+                calorie_budget_for_meals = targets["calories"]
+
+                if include_treat:
+                    chosen_treat = random.choice(user_treats).title()
+                    treat_cals = 220 if targets["total_minutes"] >= 90 else 170
+                    treat_carbs = round((treat_cals * 0.65) / 4)
+                    treat_fat = round((treat_cals * 0.30) / 9)
+                    treat_prot = max(1, round((treat_cals * 0.05) / 4))
+                    treat_grams = 40 if treat_cals >= 200 else 30
+                    calorie_budget_for_meals = max(1200, targets["calories"] - treat_cals)
+
+                    treat_meal = {
+                        "name": f"Portion-Controlled {chosen_treat} (85/15 Flex Slot)",
+                        "meal_type": "Treat / Flex",
+                        "calories": treat_cals,
+                        "protein": treat_prot,
+                        "carbs": treat_carbs,
+                        "fat": treat_fat,
+                        "instructions": f"Enjoy a measured {treat_grams}g portion after dinner or post-practice. Built into your daily calorie budget so you stay fueled without feeling restricted.",
+                        "ingredients": [{"item": f"{chosen_treat} (portioned treat)", "grams": treat_grams, "aisle": "Snacks & Treats"}]
+                    }
 
                 day_meals = []
                 base_cals_sum = 0
 
-                for slot in meal_slots:
-                    candidates = [r for r in safe_recipes if r["meal_type"] == slot] or safe_recipes
+                for slot_label, base_type in meal_slots:
+                    candidates = [r for r in safe_recipes if r["meal_type"] == base_type] or safe_recipes
                     if pref_comp != "Any":
                         comp_matches = [r for r in candidates if r.get("complexity") == pref_comp]
                         if comp_matches:
@@ -534,22 +587,26 @@ with tab3:
                         score = 10.0
                         if "[Web]" in r["name"]:
                             score += 4.0
-                        if any(fav in ing_text for fav in favorites):
+                        if any(fav in ing_text for fav in meal_favorites):
                             score += 6.0
                         if any(dis in ing_text for dis in dislikes):
                             score = max(1.0, score - 8.0)
                         weights.append(score)
 
                     chosen = random.choices(candidates, weights=weights, k=1)[0]
-                    day_meals.append(chosen)
+                    chosen_copy = dict(chosen)
+                    chosen_copy["meal_type"] = slot_label
+                    day_meals.append(chosen_copy)
                     used_this_week.add(chosen["name"])
                     base_cals_sum += chosen["calories"]
 
-                scale_factor = max(0.65, min(1.85, targets["calories"] / max(base_cals_sum, 1)))
+                scale_factor = max(0.65, min(1.85, calorie_budget_for_meals / max(base_cals_sum, 1)))
                 scaled_meals = [scale_single_meal(m, m["calories"] * scale_factor) for m in day_meals]
+                if treat_meal:
+                    scaled_meals.append(treat_meal)
                 plan[day] = {"targets": targets, "meals": scaled_meals}
             st.session_state.weekly_plan = plan
-    if st.session_state.weekly_plan:
+                if st.session_state.weekly_plan:
         grocery_totals = {}
         units = st.session_state.profile["units"]
 
@@ -566,14 +623,17 @@ with tab3:
                         st.write("• **Ingredients:** " + ", ".join(ing_list))
                         st.caption(f"Prep: {m['instructions']}")
                     with col_swap:
-                        if st.button("Swap", key=f"swap_{day}_{m_idx}"):
+                        if m["meal_type"] != "Treat / Flex" and st.button("Swap", key=f"swap_{day}_{m_idx}"):
                             pool = st.session_state.get("recipe_pool") or get_filtered_recipe_pool(use_web_recipes)
                             used_names = {meal["name"] for d in st.session_state.weekly_plan.values() for meal in d["meals"]}
-                            slot_cands = [r for r in pool if r["meal_type"] == m["meal_type"] and r["name"] not in used_names]
+                            base_cat = "Breakfast" if "Breakfast" in m["meal_type"] else ("Lunch" if "Lunch" in m["meal_type"] else ("Dinner" if "Dinner" in m["meal_type"] else "Snack"))
+                            slot_cands = [r for r in pool if r["meal_type"] == base_cat and r["name"] not in used_names]
                             if not slot_cands:
-                                slot_cands = [r for r in pool if r["meal_type"] == m["meal_type"] and r["name"] != m["name"]] or pool
+                                slot_cands = [r for r in pool if r["meal_type"] == base_cat and r["name"] != m["name"]] or pool
                             replacement = random.choice(slot_cands)
-                            st.session_state.weekly_plan[day]["meals"][m_idx] = scale_single_meal(replacement, m["calories"])
+                            scaled_rep = scale_single_meal(replacement, m["calories"])
+                            scaled_rep["meal_type"] = m["meal_type"]
+                            st.session_state.weekly_plan[day]["meals"][m_idx] = scaled_rep
                             st.rerun()
 
                     for ing in m["ingredients"]:
@@ -590,8 +650,43 @@ with tab3:
 
         csv_data = shop_df.to_csv(index=False).encode("utf-8")
         st.download_button("Download Shopping List (.csv)", data=csv_data, file_name="athletefuel_shopping_list.csv", mime="text/csv")
+
+        st.markdown("### Save, Reload, or Print This Week's Plan")
+        s_col1, s_col2, s_col3 = st.columns(3)
+        with s_col1:
+            st.download_button(
+                "Save Weekly Plan File (.json)",
+                data=json.dumps(st.session_state.weekly_plan, indent=2),
+                file_name=f"{st.session_state.profile['name'].lower().replace(' ', '_')}_weekly_plan.json",
+                mime="application/json"
+            )
+        with s_col2:
+            fridge_lines = [f"ATHLETEFUEL CA - WEEKLY PLAN FOR {st.session_state.profile['name'].upper()}\n"]
+            for d in DAYS_OF_WEEK:
+                dd = st.session_state.weekly_plan[d]
+                tt = dd["targets"]
+                fridge_lines.append(f"=== {d.upper()} ({tt['calories']} kcal | {tt['protein']}g P / {tt['carbs']}g C / {tt['fat']}g F) ===")
+                for mm in dd["meals"]:
+                    fridge_lines.append(f"  - {mm['meal_type']}: {mm['name']} ({mm['calories']} kcal)")
+                fridge_lines.append("")
+            st.download_button(
+                "Download Fridge Menu (.txt)",
+                data="\n".join(fridge_lines),
+                file_name="weekly_fridge_menu.txt",
+                mime="text/plain"
+            )
+        with s_col3:
+            uploaded_plan = st.file_uploader("Reload Saved Plan (.json)", type=["json"], key="reload_plan")
+            if uploaded_plan is not None:
+                try:
+                    st.session_state.weekly_plan = json.load(uploaded_plan)
+                    st.success("Weekly plan restored!")
+                    st.rerun()
+                except Exception:
+                    st.error("Invalid weekly plan file.")
     else:
         st.warning("Click **Generate / Refresh Weekly Meal Plan** above after setting your profile and workouts.")
+
 
 with tab4:
     st.subheader("Search Online Recipes & Canadian Packaged Snacks")
