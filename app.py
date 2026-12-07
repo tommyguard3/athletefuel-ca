@@ -31,16 +31,16 @@ DAYS_OF_WEEK = [
 ]
 
 DEFAULT_SCHEDULE = {
-    "Monday": [{"sport": "Swimming", "minutes": 90, "intensity": "High / Intervals"}],
-    "Tuesday": [{"sport": "Baseball", "minutes": 90, "intensity": "Moderate Practice"}],
-    "Wednesday": [{"sport": "Swimming", "minutes": 90, "intensity": "High / Intervals"}],
-    "Thursday": [{"sport": "Strength / Lift", "minutes": 60, "intensity": "Moderate Practice"}],
-    "Friday": [{"sport": "Swimming", "minutes": 75, "intensity": "Light / Technical"}],
+    "Monday": [{"sport": "Swimming", "minutes": 90, "intensity": "High / Intervals", "time_of_day": "Early Morning (Pre-Breakfast)"}],
+    "Tuesday": [{"sport": "Baseball", "minutes": 90, "intensity": "Moderate Practice", "time_of_day": "Afternoon (After School)"}],
+    "Wednesday": [{"sport": "Swimming", "minutes": 90, "intensity": "High / Intervals", "time_of_day": "Early Morning (Pre-Breakfast)"}],
+    "Thursday": [{"sport": "Strength / Lift", "minutes": 60, "intensity": "Moderate Practice", "time_of_day": "Afternoon (After School)"}],
+    "Friday": [{"sport": "Swimming", "minutes": 75, "intensity": "Light / Technical", "time_of_day": "Afternoon (After School)"}],
     "Saturday": [
-        {"sport": "Swimming", "minutes": 120, "intensity": "Competition / Tournament"},
-        {"sport": "Baseball", "minutes": 90, "intensity": "Moderate Practice"}
+        {"sport": "Swimming", "minutes": 120, "intensity": "Competition / Tournament", "time_of_day": "Morning / Midday"},
+        {"sport": "Baseball", "minutes": 90, "intensity": "Moderate Practice", "time_of_day": "Afternoon (After School)"}
     ],
-    "Sunday": [{"sport": "Rest / Active Recovery", "minutes": 0, "intensity": "Rest"}]
+    "Sunday": [{"sport": "Rest / Active Recovery", "minutes": 0, "intensity": "Rest", "time_of_day": "Morning / Midday"}]
 }
 
 if "profile" not in st.session_state:
@@ -53,8 +53,6 @@ if "custom_recipes" not in st.session_state:
     st.session_state.custom_recipes = []
 if "weekly_plan" not in st.session_state:
     st.session_state.weekly_plan = None
-
-
 def calculate_daily_targets(profile, day_sessions):
     weight_kg = float(profile.get("weight_lbs", 150.0)) * 0.453592
     height_cm = float(profile.get("height_cm", 170.0))
@@ -148,6 +146,8 @@ def calculate_daily_targets(profile, day_sessions):
         "rationale": " ".join(reasons)
     }
 
+
+def format_amount(grams, item_name, unit_system):
     grams = round(grams)
     if unit_system == "Metric (g / mL)":
         liquids = ["milk", "beverage", "sauce", "dressing", "oil", "syrup", "honey"]
@@ -606,7 +606,7 @@ with tab3:
                     scaled_meals.append(treat_meal)
                 plan[day] = {"targets": targets, "meals": scaled_meals}
             st.session_state.weekly_plan = plan
-                if st.session_state.weekly_plan:
+    if st.session_state.weekly_plan:
         grocery_totals = {}
         units = st.session_state.profile["units"]
 
@@ -686,7 +686,6 @@ with tab3:
                     st.error("Invalid weekly plan file.")
     else:
         st.warning("Click **Generate / Refresh Weekly Meal Plan** above after setting your profile and workouts.")
-
 
 with tab4:
     st.subheader("Search Online Recipes & Canadian Packaged Snacks")
