@@ -565,7 +565,7 @@ with tab3:
         raw_favorites = st.session_state.profile["favorites"]
         pref_comp = st.session_state.profile["complexity"]
 
-        treat_keywords = ["chocolate", "candy", "gummies", "gummy", "cookie", "cookies", "ice cream", "chips", "brownie", "donut", "soda", "pop"]
+               treat_keywords = ["chocolate", "candy", "candies", "gummies", "gummy", "cookie", "cookies", "ice cream", "chips", "brownie", "donut", "soda", "pop"]
         user_treats = [f for f in raw_favorites if any(tk in f for tk in treat_keywords)]
         meal_favorites = [f for f in raw_favorites if f not in user_treats]
 
@@ -580,6 +580,10 @@ with tab3:
             treat_queue = list(user_treats)
             random.shuffle(treat_queue)
             treat_idx = 0
+
+            savory_queue = list(meal_favorites)
+            random.shuffle(savory_queue)
+            savory_idx = 0
 
             for day in DAYS_OF_WEEK:
                 targets = calculate_daily_targets(st.session_state.profile, st.session_state.schedule[day])
@@ -638,21 +642,40 @@ with tab3:
                     if fresh:
                         candidates = fresh
 
+                    # 60/40 Split on Lunch & Dinner: ~60% cycle through favorites, ~40% bring in lean variety
+                    if base_type in ["Lunch", "Dinner"] and savory_queue:
+                        if savory_idx % 5 in:
+                            target_fav = savory_queue[savory_idx % len(savory_queue)]
+                            fav_matches = [
+                                r for r in candidates
+                                if target_fav in (" ".join([i["item"].lower() for i in r["ingredients"]]) + " " + r["name"].lower())
+                            ]
+                            if fav_matches:
+                                candidates = fav_matches
+                        else:
+                            lean_variety = [
+                                r for r in candidates
+                                if not any(fav in (" ".join([i["item"].lower() for i in r["ingredients"]]) + " " + r["name"].lower()) for fav in savory_queue)
+                            ]
+                            if lean_variety:
+                                candidates = lean_variety
+                        savory_idx += 1
+
                     weights = []
                     for r in candidates:
                         ing_text = " ".join([i["item"].lower() for i in r["ingredients"]]) + " " + r["name"].lower()
                         score = 10.0
                         if "[Web Recipe]" in r["name"]:
-                            score += 85.0
+                            score += 25.0
                         if any(fav in ing_text for fav in meal_favorites):
-                            score += 45.0
+                            score += 20.0
                         if any(dis in ing_text for dis in dislikes):
                             score = max(1.0, score - 9.0)
                         r_words = {w for w in r["name"].lower().replace("&", "").split() if len(w) > 3 and w not in ["with", "grilled", "roasted", "baked", "lean", "whole", "grain", "[web", "recipe]"]}
                         if r_words & today_keywords:
                             score *= 0.05
                         elif r_words & yesterday_keywords:
-                            score *= 0.15
+                            score *= 0.25
                         weights.append(score)
 
                     chosen = random.choices(candidates, weights=weights, k=1)[0]
