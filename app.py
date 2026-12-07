@@ -87,7 +87,7 @@ def calculate_daily_targets(profile, day_sessions):
 
     workout_cals = 0.0
     total_minutes = 0
-       is_comp_day = False
+    is_comp_day = False
     has_double_header = len([s for s in day_sessions if s["minutes"] > 0]) >= 2
     timings = []
 
@@ -147,7 +147,7 @@ def calculate_daily_targets(profile, day_sessions):
         "timings": timings,
         "rationale": " ".join(reasons)
     }
-def format_amount(grams, item_name, unit_system):
+
     grams = round(grams)
     if unit_system == "Metric (g / mL)":
         liquids = ["milk", "beverage", "sauce", "dressing", "oil", "syrup", "honey"]
